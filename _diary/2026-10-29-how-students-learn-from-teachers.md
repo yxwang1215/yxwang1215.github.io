@@ -9,11 +9,7 @@ cover_caption: "The Art of Teaching and Learning · 关于 Teacher–Student 学
 redirect_from:
   - /journal/2026-10-29-six-educational-ideas-for-agent-skills/
 tags:
-  - 科研随想
-  - Agent
-  - Skill Learning
-  - 教育
-  - 知识蒸馏
+  - 科研
 ---
 
 最近在看 On-Policy Distillation（OPD）和 Agent Skill Learning 的论文，脑子里一直有个问题：**一个更强的 Teacher，究竟应该怎样教一个更弱的 Student？**

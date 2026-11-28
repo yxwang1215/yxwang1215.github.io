@@ -7,9 +7,7 @@ cover: /images/diary/2026-11-28-what-rl-changes.svg
 cover_alt: "暖色纸面封面，左侧是 83.6，右侧一条从温度 0.6 升到 1.2 的曲线"
 cover_caption: "不改权重，把温度从 0.6 调到 1.2，MATH-500 到 83.6。"
 tags:
-  - 科研随想
-  - 可解释性
-  - RL
+  - 科研
 ---
 
 <div class="diary-note" markdown="1">

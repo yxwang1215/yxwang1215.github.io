@@ -9,10 +9,7 @@ cover_caption: "OPD: Eight Topics and Internal Experiments · Peking University�
 redirect_from:
   - /journal/2026-11-09-opd-eight-topics-report/
 tags:
-  - 科研随想
-  - 知识蒸馏
-  - 研究报告
-  - OPD
+  - 科研
 related_resources:
   - title: "OPD: Eight Topics and Internal Experiments"
     url: /assets/downloads/opd-eight-topics-report.pdf

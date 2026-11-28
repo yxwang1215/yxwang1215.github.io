@@ -9,9 +9,6 @@ cover_caption: "天津之眼。2026 年 10 月 23—25 日，与 PKU DS Lab 同�
 location: "天津"
 tags:
   - 旅途
-  - 天津
-  - PKU DS Lab
-  - 随笔
 ---
 
 <div class="tianjin-story" markdown="1">

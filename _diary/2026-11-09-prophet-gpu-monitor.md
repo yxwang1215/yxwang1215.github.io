@@ -8,9 +8,7 @@ cover_alt: "Prophet 显卡监控的竖屏界面，上面是占用概览和用户
 cover_caption: "整页界面。上面是分区占卡和用户排行，下面是任务明细。"
 page_class: journal-monitor
 tags:
-  - 工具
-  - GPU
-  - Prophet
+  - 项目
 ---
 
 <div class="monitor-stage">

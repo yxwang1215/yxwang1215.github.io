@@ -19,9 +19,7 @@ related_resources:
     action: "下载 Word 文档"
 location: "北京"
 tags:
-  - 写作
-  - 科幻
-  - 三体
+  - 随笔
 ---
 
 这几天做了一件和科研完全不同的事：把 **《三体Ⅳ·归零》** 重新写完。

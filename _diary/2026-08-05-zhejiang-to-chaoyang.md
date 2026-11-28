@@ -11,8 +11,6 @@ redirect_from:
   - /diary/2026-08-05-zhejiang-to-chaoyang/
 tags:
   - 旅途
-  - 北京
-  - 随笔
 ---
 
 八月五日，离开浙江，向北。

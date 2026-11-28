@@ -9,8 +9,6 @@ cover_caption: "Hogwarts · The Unmapped World：非官方个人同人交互项�
 location: "King's Cross → Hogwarts"
 tags:
   - 项目
-  - Hogwarts
-  - 交互设计
 ---
 
 最近在个人主页里做了一件和科研不太一样的事：**藏进一座可以真正走进去的霍格沃茨**。
