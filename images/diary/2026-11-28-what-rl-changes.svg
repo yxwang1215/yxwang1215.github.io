@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="cover-title cover-desc">
-  <title id="cover-title">把温度调上去</title>
-  <desc id="cover-desc">RL 笔记封面。暖色纸面上，83.6 是主数字，右侧温度从 0.6 升到 1.2，权重保持不动。</desc>
+  <title id="cover-title">α 与温度</title>
+  <desc id="cover-desc">RL 笔记封面。左侧是 α=1、T=1.2 的 83.6，右侧是 T=0.6 下准确率随 α 先升后降，峰在 0.5。</desc>
   <defs>
     <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#fbf8f1"/>
@@ -46,14 +46,14 @@
       <text x="104" y="470" font-size="168" letter-spacing="-6">83.6</text>
     </g>
     <path d="M112 508 H500" stroke="#b4895c" stroke-width="4" stroke-linecap="round"/>
-    <text x="112" y="566" fill="#24343a" font-size="40" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif">把温度调上去</text>
-    <text x="112" y="616" fill="#6d6256" font-size="24" letter-spacing="1.5" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">权重不动 · MATH-500 · T = 1.2</text>
+    <text x="112" y="566" fill="#24343a" font-size="40" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif">α 与温度</text>
+    <text x="112" y="616" fill="#6d6256" font-size="24" letter-spacing="1.2" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">α = 1 · T = 1.2 · MATH-500</text>
 
-    <g font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="22" fill="#847767">
-      <text x="112" y="708">秩 16</text>
-      <text x="250" y="708" fill="#24343a" font-family="Georgia, serif" font-size="28">79.9</text>
-      <text x="112" y="762">Δ × 0.5</text>
-      <text x="250" y="762" fill="#24343a" font-family="Georgia, serif" font-size="28">80.4</text>
+    <g font-family="Georgia, 'Noto Serif SC', serif" font-size="22" fill="#847767">
+      <text x="112" y="708">α = 0.5</text>
+      <text x="280" y="708" fill="#24343a" font-size="28">80.4</text>
+      <text x="112" y="762">α = 1</text>
+      <text x="280" y="762" fill="#24343a" font-size="28">71.0</text>
     </g>
     <path d="M112 668 H430" stroke="#d9c7ae" stroke-width="1.5"/>
 
@@ -62,8 +62,8 @@
       <rect x="930" y="168" width="14" height="560" rx="7" fill="#c4925c"/>
     </g>
     <g font-family="Arial, Helvetica, sans-serif">
-      <text x="978" y="230" font-size="16" letter-spacing="3.5" fill="#8a7560">TEMPERATURE</text>
-      <text x="1230" y="228" font-size="16" letter-spacing="2" fill="#8a7560">ACCURACY</text>
+      <text x="978" y="230" font-size="16" letter-spacing="3.5" fill="#8a7560">ALPHA</text>
+      <text x="1248" y="228" font-size="16" letter-spacing="2" fill="#8a7560">T = 0.6</text>
     </g>
 
     <g fill="none" stroke="#e6d8c4" stroke-width="1.5">
@@ -73,15 +73,19 @@
       <path d="M990 570 H1390"/>
       <path d="M990 650 H1390"/>
     </g>
-    <path d="M1040 640 C1120 620 1160 560 1220 470 C1280 380 1320 300 1388 248" fill="none" stroke="url(#heat)" stroke-width="8" stroke-linecap="round"/>
-    <circle cx="1076" cy="628" r="8" fill="#8d5a3c"/>
-    <circle cx="1388" cy="248" r="12" fill="#e7c27a" stroke="#8d5a3c" stroke-width="3"/>
+    <path d="M1040 340 C1090 300 1120 292 1160 300 C1220 320 1250 430 1290 540 C1330 620 1360 640 1390 655" fill="none" stroke="url(#heat)" stroke-width="8" stroke-linecap="round"/>
+    <circle cx="1048" cy="336" r="7" fill="#8d5a3c"/>
+    <circle cx="1155" cy="292" r="12" fill="#e7c27a" stroke="#8d5a3c" stroke-width="3"/>
+    <circle cx="1290" cy="540" r="7" fill="#8d5a3c"/>
+    <circle cx="1388" cy="650" r="7" fill="#8d5a3c"/>
 
     <g font-family="Georgia, serif" fill="#24343a">
-      <text x="990" y="644" font-size="22">0.6</text>
-      <text x="990" y="268" font-size="22">1.2</text>
-      <text x="1288" y="236" font-size="28" fill="#8d5a3c">83.6</text>
+      <text x="990" y="372" font-size="20">0.2</text>
+      <text x="1128" y="270" font-size="20">0.5</text>
+      <text x="1268" y="520" font-size="20">1.0</text>
+      <text x="1336" y="628" font-size="20">1.25</text>
+      <text x="1188" y="250" font-size="28" fill="#8d5a3c">80.4</text>
     </g>
-    <text x="978" y="690" fill="#847767" font-size="18" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">同一条 Δ，只改采样温度</text>
+    <text x="978" y="700" fill="#847767" font-size="18" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">T = 0.6 时，峰在 α ≈ 0.5</text>
   </g>
 </svg>
