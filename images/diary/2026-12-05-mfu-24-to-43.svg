@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="cover-title cover-desc">
+  <title id="cover-title">MFU 24.5% 到 43.2%</title>
+  <desc id="cover-desc">训练器调优笔记封面。左侧是 43.2% 的 MFU，右侧是 4 卡 L=7 每步时间从 15.09 秒逐块降到 8.63 秒的条形图。</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbf9f4"/>
+      <stop offset=".55" stop-color="#eeeee6"/>
+      <stop offset="1" stop-color="#d4d8d2"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#19527f"/>
+      <stop offset="1" stop-color="#2e82bd"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffefb"/>
+      <stop offset="1" stop-color="#eeeae0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".35" r=".65">
+      <stop offset="0" stop-color="#bcd6e8" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#9fb8cc" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#414a52" flood-opacity=".16"/>
+    </filter>
+    <pattern id="grain" width="88" height="88" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="20" r="1" fill="#3c4a52" opacity=".09"/>
+      <circle cx="58" cy="52" r="1" fill="#3c4a52" opacity=".07"/>
+      <circle cx="78" cy="14" r="1" fill="#3c4a52" opacity=".06"/>
+      <circle cx="34" cy="74" r="1" fill="#3c4a52" opacity=".08"/>
+    </pattern>
+  </defs>
+
+  <g>
+    <rect width="1600" height="900" fill="url(#paper)"/>
+    <rect width="1600" height="900" fill="url(#grain)"/>
+    <circle cx="1280" cy="210" r="340" fill="url(#glow)"/>
+    <path d="M1040 -40 L1280 -40 L1560 520 L1360 560 Z" fill="#f4f8fb" opacity=".45"/>
+
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="108" y="188" font-size="22" letter-spacing="8" fill="#5c7183" font-weight="700">JOURNAL</text>
+      <path d="M292 180 H430" stroke="#7d9bb3" stroke-width="2"/>
+      <text x="108" y="232" font-size="18" letter-spacing="4.2" fill="#6f7d87">ENGINEERING NOTES  /  05 DEC 2026</text>
+    </g>
+
+    <g fill="#1d2b33" font-family="Georgia, 'Noto Serif SC', 'Songti SC', serif">
+      <text x="104" y="470" font-size="168" letter-spacing="-6">43.2%</text>
+    </g>
+    <path d="M112 508 H560" stroke="#2e82bd" stroke-width="4" stroke-linecap="round"/>
+    <text x="112" y="566" fill="#1d2b33" font-size="40" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif">把 MFU 从 24.5% 抬上来</text>
+    <text x="112" y="616" fill="#64727c" font-size="24" letter-spacing="1.2" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">4×H800 · Qwen3 · L = 7 loop</text>
+
+    <g font-family="Georgia, 'Noto Serif SC', serif" font-size="22" fill="#6f7d87">
+      <text x="112" y="708">每步</text>
+      <text x="280" y="708" fill="#1d2b33" font-size="28">15.09 s → 8.63 s</text>
+      <text x="112" y="762">12k 步</text>
+      <text x="280" y="762" fill="#1d2b33" font-size="28">50 h → 29 h</text>
+    </g>
+    <path d="M112 668 H560" stroke="#c3ccd3" stroke-width="1.5"/>
+
+    <g filter="url(#shadow)">
+      <rect x="930" y="168" width="520" height="560" rx="28" fill="url(#plate)"/>
+      <rect x="930" y="168" width="14" height="560" rx="7" fill="#2e82bd"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="978" y="230" font-size="16" letter-spacing="3.5" fill="#76858f">SECONDS / STEP</text>
+      <text x="1330" y="228" font-size="16" letter-spacing="2" fill="#76858f">L = 7</text>
+    </g>
+
+    <g fill="none" stroke="#dfe3e0" stroke-width="1.5">
+      <path d="M990 268 V700"/>
+      <path d="M1190 268 V700"/>
+      <path d="M1390 268 V700"/>
+    </g>
+
+    <g>
+      <rect x="990" y="286" width="377" height="34" rx="6" fill="#b4bfc7"/>
+      <rect x="990" y="358" width="332" height="34" rx="6" fill="#9fb0bd"/>
+      <rect x="990" y="430" width="252" height="34" rx="6" fill="#6b93b4"/>
+      <rect x="990" y="502" width="229" height="34" rx="6" fill="#4989b8"/>
+      <rect x="990" y="574" width="216" height="34" rx="6" fill="url(#bar)"/>
+    </g>
+
+    <g font-family="Georgia, serif" fill="#1d2b33" font-size="22">
+      <text x="1380" y="310">15.09</text>
+      <text x="1335" y="382">13.28</text>
+      <text x="1255" y="454">10.07</text>
+      <text x="1232" y="526">9.14</text>
+      <text x="1219" y="598" fill="#19527f" font-size="26" font-weight="bold">8.63</text>
+    </g>
+
+    <g font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="17" fill="#ffffff">
+      <text x="1006" y="309">base</text>
+      <text x="1006" y="381">+ 负载均衡</text>
+      <text x="1006" y="453">+ 融合核</text>
+      <text x="1006" y="525">+ mb2</text>
+      <text x="1006" y="597">+ mb4</text>
+    </g>
+
+    <g font-family="Arial, Helvetica, sans-serif" font-size="16" fill="#76858f">
+      <text x="978" y="664">0</text>
+      <text x="1178" y="664">8 s</text>
+      <text x="1370" y="664">16 s</text>
+    </g>
+    <text x="978" y="700" fill="#6f7d87" font-size="18" font-family="'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">四块叠起来 1.75×，loss 不变</text>
+  </g>
+</svg>
