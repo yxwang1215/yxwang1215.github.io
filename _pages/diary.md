@@ -17,7 +17,8 @@ redirect_from:
   {%- endfor -%}
 {%- endcapture -%}
 {% assign journal_tags = journal_tag_string | split: "|||" | uniq | sort %}
-{% assign diary_entries_by_month = diary_entries | group_by_exp: "entry", "entry.date | date: '%Y-%m'" %}
+{% assign diary_entries_by_year = diary_entries | group_by_exp: "entry", "entry.date | date: '%Y'" %}
+{% assign journal_months = "01,02,03,04,05,06,07,08,09,10,11,12" | split: "," %}
 
 <section class="journal-feed-hero journal-feed-hero--v2" aria-labelledby="journal-title">
   <div class="journal-feed-hero__copy">
@@ -64,14 +65,27 @@ redirect_from:
       {% endfor %}
     </div>
 
-    <div class="journal-filter-list journal-filter-list--months" role="group" aria-label="按年月筛选">
-      <span class="journal-filter-label" aria-hidden="true">年月</span>
-      <button type="button" class="is-active" data-journal-month="all" aria-pressed="true">全部</button>
-      {% for month in diary_entries_by_month %}
-      <button type="button" data-journal-month="{{ month.name }}" aria-pressed="false">
-        {{ month.name | replace: "-", "." }}<span class="journal-filter-count">{{ month.items | size }}</span>
-      </button>
-      {% endfor %}
+    <div class="journal-period" role="group" aria-label="按年月筛选">
+      <span class="journal-period__label" aria-hidden="true">年月</span>
+      <label class="journal-period__field">
+        <span class="sr-only">按年份筛选</span>
+        <select data-journal-year>
+          <option value="all">全部年份</option>
+          {% for year in diary_entries_by_year %}
+          <option value="{{ year.name }}">{{ year.name }} 年 · {{ year.items | size }} 篇</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="journal-period__field">
+        <span class="sr-only">按月份筛选</span>
+        <select data-journal-month>
+          <option value="all">全部月份</option>
+          {% for month in journal_months %}
+          <option value="{{ month }}">{{ month }} 月</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="button" class="journal-period__reset" data-journal-period-reset hidden>清除</button>
     </div>
   </div>
 </section>

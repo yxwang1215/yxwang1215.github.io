@@ -38,5 +38,7 @@ test("16:9 Journal covers show one unblurred source image at every breakpoint", 
 
 test("Journal index keeps its cache keys distinct from older CSS", () => {
   assert.match(read("assets/css/site-polish.css"), /journal-visual-refresh\.css\?v=20261109-journal-archive-two-col-v2/);
-  assert.match(read("_includes/head/custom.html"), /site-polish\.css[^"]*20261109-journal-archive-two-col-v2/);
+  // 改了 site-polish-journal.css 就要换外层的 key，否则浏览器不会去读新的 @import；
+  // journal-visual-refresh.css 内容没动，保留它自己那一版的 key。
+  assert.match(read("_includes/head/custom.html"), /site-polish\.css[^"]*20261205-journal-period/);
 });

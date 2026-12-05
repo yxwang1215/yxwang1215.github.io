@@ -917,31 +917,80 @@
   }
 }
 
-/* 年月筛选：与标签筛选同款 pill，自成一行 */
-.journal-filter-list--months {
+/* 年月筛选：两个下拉自成一行，和搜索框同一套外观 */
+.journal-period {
+  display: flex;
   grid-column: 1 / -1;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 0.42rem;
   margin-top: 0.1rem;
   padding-top: 0.62rem;
   border-top: 1px solid #efefef;
 }
 
-.journal-filter-label {
-  flex: 0 0 auto;
-  margin-right: 0.18rem;
+.journal-period__label {
+  margin-right: 0.1rem;
   color: #a3a3a3;
   font-size: 0.6rem;
   letter-spacing: 0.08em;
 }
 
-.journal-filter-list--months button {
-  display: inline-flex;
+.journal-period__field {
+  display: flex;
+  min-width: 0;
   align-items: center;
-  gap: 0.3rem;
-  font-variant-numeric: tabular-nums;
 }
 
-.journal-filter-count {
-  opacity: 0.62;
-  font-size: 0.56rem;
+.journal-period select {
+  appearance: none;
+  min-height: 2rem;
+  padding: 0.25rem 1.5rem 0.25rem 0.68rem;
+  border: 1px solid #e4e4e4;
+  border-radius: 999px;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23999' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 0.5rem;
+  color: #777;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.63rem;
+  font-variant-numeric: tabular-nums;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.journal-period select:hover {
+  border-color: #98a6b8;
+  color: #333;
+}
+
+.journal-period select:focus-visible {
+  outline: 2px solid #98a6b8;
+  outline-offset: 1px;
+}
+
+.journal-period select option:disabled {
+  color: #c4c4c4;
+}
+
+.journal-period__reset {
+  appearance: none;
+  min-height: 2rem;
+  padding: 0.25rem 0.6rem;
+  border: 0;
+  background: none;
+  color: #98a6b8;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.6rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.journal-period__reset[hidden] {
+  display: none;
 }

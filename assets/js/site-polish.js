@@ -49,14 +49,46 @@
     const filterButtons = Array.from(
       toolbar.querySelectorAll("[data-journal-filter]")
     );
-    const monthButtons = Array.from(
-      toolbar.querySelectorAll("[data-journal-month]")
-    );
+    const yearSelect = toolbar.querySelector("[data-journal-year]");
+    const monthSelect = toolbar.querySelector("[data-journal-month]");
+    const periodReset = toolbar.querySelector("[data-journal-period-reset]");
     const count = toolbar.querySelector("[data-journal-visible-count]");
     const noResults = document.querySelector("[data-journal-no-results]");
 
     let activeTag = "all";
+    let activeYear = "all";
     let activeMonth = "all";
+
+    // 每个年月有多少篇，用来给月份下拉标注篇数并禁掉空月份
+    const perMonth = new Map();
+    items.forEach((item) => {
+      const key = item.dataset.month;
+      if (key) perMonth.set(key, (perMonth.get(key) || 0) + 1);
+    });
+
+    const countFor = (month) => {
+      if (activeYear !== "all") return perMonth.get(`${activeYear}-${month}`) || 0;
+      let total = 0;
+      perMonth.forEach((value, key) => {
+        if (key.endsWith(`-${month}`)) total += value;
+      });
+      return total;
+    };
+
+    const refreshMonthOptions = () => {
+      if (!monthSelect) return;
+      Array.from(monthSelect.options).forEach((option) => {
+        if (option.value === "all") return;
+        const n = countFor(option.value);
+        option.disabled = n === 0;
+        option.textContent = n ? `${option.value} 月 · ${n} 篇` : `${option.value} 月`;
+      });
+      // 换年之后当前月份可能已经没有记录，退回全部而不是留一个空结果
+      if (monthSelect.selectedOptions[0]?.disabled) {
+        monthSelect.value = "all";
+        activeMonth = "all";
+      }
+    };
 
     const applyFilters = () => {
       const query = normalize(search?.value);
@@ -67,21 +99,25 @@
         const tags = normalize(item.dataset.tags)
           .split("|")
           .filter(Boolean);
+        const [itemYear, itemMonth] = (item.dataset.month || "").split("-");
         const matchesQuery = !query || searchable.includes(query);
         const matchesTag = activeTag === "all" || tags.includes(activeTag);
-        const matchesMonth =
-          activeMonth === "all" || normalize(item.dataset.month) === activeMonth;
-        const shouldShow = matchesQuery && matchesTag && matchesMonth;
+        const matchesYear = activeYear === "all" || itemYear === activeYear;
+        const matchesMonth = activeMonth === "all" || itemMonth === activeMonth;
+        const shouldShow =
+          matchesQuery && matchesTag && matchesYear && matchesMonth;
 
         item.hidden = !shouldShow;
         if (shouldShow) visible += 1;
       });
 
+      const periodActive = activeYear !== "all" || activeMonth !== "all";
+      if (periodReset) periodReset.hidden = !periodActive;
       if (count) count.textContent = `${visible} 篇可见`;
       if (noResults) noResults.hidden = visible !== 0;
       document.body.classList.toggle(
         "journal-is-filtering",
-        Boolean(query) || activeTag !== "all" || activeMonth !== "all"
+        Boolean(query) || activeTag !== "all" || periodActive
       );
     };
 
@@ -102,9 +138,28 @@
     bindFilterGroup(filterButtons, "journalFilter", (value) => {
       activeTag = value;
     });
-    bindFilterGroup(monthButtons, "journalMonth", (value) => {
-      activeMonth = value;
+
+    yearSelect?.addEventListener("change", () => {
+      activeYear = yearSelect.value || "all";
+      refreshMonthOptions();
+      applyFilters();
     });
+
+    monthSelect?.addEventListener("change", () => {
+      activeMonth = monthSelect.value || "all";
+      applyFilters();
+    });
+
+    periodReset?.addEventListener("click", () => {
+      activeYear = "all";
+      activeMonth = "all";
+      if (yearSelect) yearSelect.value = "all";
+      if (monthSelect) monthSelect.value = "all";
+      refreshMonthOptions();
+      applyFilters();
+    });
+
+    refreshMonthOptions();
 
     search?.addEventListener("input", applyFilters);
     search?.addEventListener("keydown", (event) => {
