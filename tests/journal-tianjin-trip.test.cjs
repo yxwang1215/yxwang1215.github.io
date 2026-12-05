@@ -12,7 +12,10 @@ test("Tianjin trip is dated and tagged correctly", () => {
   assert.match(article, /date: 2026-10-25 00:00:00 \+0800/);
   assert.match(article, /2026 年 10 月 23—25 日/);
   assert.match(article, /PKU DS Lab/);
-  assert.match(article, /- 天津/);
+  // 标签在 41e94c5 收拢成四类（科研／项目／旅途／随笔）后，这篇归「旅途」；
+  // 「天津」仍在 location 字段里，由下一条断言覆盖。
+  assert.match(article, /- 旅途/);
+  assert.match(article, /location: "天津"/);
   assert.match(article, /cover: "\/images\/diary\/2026-10-tianjin-ds-lab\/tianjin-eye\.jpg"/);
 });
 
