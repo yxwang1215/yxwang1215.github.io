@@ -49,6 +49,7 @@
     const filterButtons = Array.from(
       toolbar.querySelectorAll("[data-journal-filter]")
     );
+    const period = toolbar.querySelector("[data-journal-period]");
     const yearSelect = toolbar.querySelector("[data-journal-year]");
     const monthSelect = toolbar.querySelector("[data-journal-month]");
     const periodReset = toolbar.querySelector("[data-journal-period-reset]");
@@ -113,6 +114,7 @@
 
       const periodActive = activeYear !== "all" || activeMonth !== "all";
       if (periodReset) periodReset.hidden = !periodActive;
+      period?.classList.toggle("is-active", periodActive);
       if (count) count.textContent = `${visible} 篇可见`;
       if (noResults) noResults.hidden = visible !== 0;
       document.body.classList.toggle(

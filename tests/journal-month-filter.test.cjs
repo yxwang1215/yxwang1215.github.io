@@ -53,16 +53,41 @@ test("month options carry counts and empty months are disabled", () => {
   assert.match(js, /periodReset\?\.addEventListener\("click"/);
 });
 
-test("the period row reuses the pill look and sits on its own line", () => {
+test("the two selects share one frame styled like the search box", () => {
   assert.match(css, /\.journal-period\s*\{[^}]*grid-column:\s*1 \/ -1;/);
-  assert.match(css, /\.journal-period select\s*\{[^}]*border-radius:\s*999px;/);
+  // 外框和搜索框同款：12px 圆角、同一条边框色、同一个最小高度
+  assert.match(css, /\.journal-period\s*\{[^}]*border-radius:\s*12px;/);
+  assert.match(css, /\.journal-period\s*\{[^}]*min-height:\s*2\.45rem;/);
+  // 下拉自己不再是胶囊，去边框融进外框
+  assert.match(css, /\.journal-period select\s*\{[^}]*border:\s*0;/);
+  assert.doesNotMatch(css, /\.journal-period select\s*\{[^}]*border-radius:\s*999px;/);
+  // 两个下拉之间用一条分隔线，而不是各自成块
+  assert.match(css, /\.journal-period__field \+ \.journal-period__field::before\s*\{/);
   assert.match(css, /\.journal-period select\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/);
-  assert.match(css, /\.journal-period select:focus-visible\s*\{/);
   assert.doesNotMatch(css, /journal-filter-list--months/);
 });
 
+test("the frame shows when a period is set, and stays keyboard-visible", () => {
+  assert.match(css, /\.journal-period\.is-active\s*\{[^}]*border-color:\s*var\(--academic-accent/);
+  assert.match(js, /period\?\.classList\.toggle\("is-active", periodActive\);/);
+  // select 的 ring 去掉了，焦点指示必须落到外框上
+  assert.match(css, /\.journal-period:focus-within\s*\{[^}]*outline:\s*2px solid/);
+  assert.match(css, /\.journal-period select:focus\s*\{\s*outline:\s*0;/);
+  // 收起态是灰字，但展开的选项面板要用深色，否则系统面板会继承那个灰
+  assert.match(css, /\.journal-period select option\s*\{\s*color:/);
+  assert.match(css, /\.journal-period select option:disabled\s*\{\s*color:/);
+});
+
+test("the clear control is an icon button with a text alternative", () => {
+  assert.match(page, /<span class="sr-only">清除年月筛选<\/span>/);
+  assert.match(css, /\.journal-period__reset\s*\{[^}]*border-radius:\s*50%;/);
+  assert.match(css, /\.journal-period__reset:hover\s*\{/);
+  // 窄屏把「期间」字样收掉，给两个下拉留宽度
+  assert.match(css, /@media \(max-width: 480px\)\s*\{\s*\.journal-period__label\s*\{\s*display:\s*none;/);
+});
+
 test("changed assets get a fresh cache key, including the script", () => {
-  const version = "20261205-journal-period";
+  const version = "20261205-journal-period-v2";
   // JS 以前完全没有版本串，缓存 10 分钟就会发旧代码，按钮因此点不动
   assert.match(scripts, new RegExp(`site-polish\\.js' \\| relative_url }}\\?v=${version}`));
   assert.match(head, new RegExp(`site-polish\\.css' \\| relative_url }}\\?v=${version}`));

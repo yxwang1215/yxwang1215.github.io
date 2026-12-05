@@ -65,8 +65,8 @@ redirect_from:
       {% endfor %}
     </div>
 
-    <div class="journal-period" role="group" aria-label="按年月筛选">
-      <span class="journal-period__label" aria-hidden="true">年月</span>
+    <div class="journal-period" role="group" aria-label="按年月筛选" data-journal-period>
+      <span class="journal-period__label" aria-hidden="true">期间</span>
       <label class="journal-period__field">
         <span class="sr-only">按年份筛选</span>
         <select data-journal-year>
@@ -85,7 +85,10 @@ redirect_from:
           {% endfor %}
         </select>
       </label>
-      <button type="button" class="journal-period__reset" data-journal-period-reset hidden>清除</button>
+      <button type="button" class="journal-period__reset" data-journal-period-reset hidden>
+        <span aria-hidden="true">×</span>
+        <span class="sr-only">清除年月筛选</span>
+      </button>
     </div>
   </div>
 </section>
