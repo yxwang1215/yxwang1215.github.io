@@ -17,6 +17,7 @@ redirect_from:
   {%- endfor -%}
 {%- endcapture -%}
 {% assign journal_tags = journal_tag_string | split: "|||" | uniq | sort %}
+{% assign diary_entries_by_month = diary_entries | group_by_exp: "entry", "entry.date | date: '%Y-%m'" %}
 
 <section class="journal-feed-hero journal-feed-hero--v2" aria-labelledby="journal-title">
   <div class="journal-feed-hero__copy">
@@ -62,6 +63,16 @@ redirect_from:
       <button type="button" data-journal-filter="{{ tag | downcase | escape }}" aria-pressed="false">#{{ tag }}</button>
       {% endfor %}
     </div>
+
+    <div class="journal-filter-list journal-filter-list--months" role="group" aria-label="按年月筛选">
+      <span class="journal-filter-label" aria-hidden="true">年月</span>
+      <button type="button" class="is-active" data-journal-month="all" aria-pressed="true">全部</button>
+      {% for month in diary_entries_by_month %}
+      <button type="button" data-journal-month="{{ month.name }}" aria-pressed="false">
+        {{ month.name | replace: "-", "." }}<span class="journal-filter-count">{{ month.items | size }}</span>
+      </button>
+      {% endfor %}
+    </div>
   </div>
 </section>
 
@@ -71,6 +82,7 @@ redirect_from:
   <article class="journal-card"
     data-journal-item
     data-tags="{{ entry.tags | join: '|' | downcase | escape }}"
+    data-month="{{ entry.date | date: '%Y-%m' }}"
     data-search="{{ entry_search_text | strip_html | strip_newlines | downcase | escape }}">
     <a class="journal-card__cover" href="{{ entry.url | relative_url }}" aria-label="阅读：{{ entry.title | escape }}">
       {% if entry.cover %}
@@ -107,7 +119,7 @@ redirect_from:
 <div class="journal-no-results" data-journal-no-results hidden>
   <span aria-hidden="true">⌕</span>
   <h2>没有找到对应记录</h2>
-  <p>换一个关键词，或选择“全部”标签。</p>
+  <p>换一个关键词，或把标签和年月都调回“全部”。</p>
 </div>
 
 {% assign diary_entries_by_year = diary_entries | group_by_exp: "entry", "entry.date | date: '%Y'" %}

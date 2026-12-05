@@ -49,10 +49,14 @@
     const filterButtons = Array.from(
       toolbar.querySelectorAll("[data-journal-filter]")
     );
+    const monthButtons = Array.from(
+      toolbar.querySelectorAll("[data-journal-month]")
+    );
     const count = toolbar.querySelector("[data-journal-visible-count]");
     const noResults = document.querySelector("[data-journal-no-results]");
 
     let activeTag = "all";
+    let activeMonth = "all";
 
     const applyFilters = () => {
       const query = normalize(search?.value);
@@ -65,7 +69,9 @@
           .filter(Boolean);
         const matchesQuery = !query || searchable.includes(query);
         const matchesTag = activeTag === "all" || tags.includes(activeTag);
-        const shouldShow = matchesQuery && matchesTag;
+        const matchesMonth =
+          activeMonth === "all" || normalize(item.dataset.month) === activeMonth;
+        const shouldShow = matchesQuery && matchesTag && matchesMonth;
 
         item.hidden = !shouldShow;
         if (shouldShow) visible += 1;
@@ -75,20 +81,29 @@
       if (noResults) noResults.hidden = visible !== 0;
       document.body.classList.toggle(
         "journal-is-filtering",
-        Boolean(query) || activeTag !== "all"
+        Boolean(query) || activeTag !== "all" || activeMonth !== "all"
       );
     };
 
-    filterButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        activeTag = normalize(button.dataset.journalFilter) || "all";
-        filterButtons.forEach((candidate) => {
-          const isActive = candidate === button;
-          candidate.classList.toggle("is-active", isActive);
-          candidate.setAttribute("aria-pressed", String(isActive));
+    const bindFilterGroup = (buttons, dataKey, onPick) => {
+      buttons.forEach((button) => {
+        button.addEventListener("click", () => {
+          onPick(normalize(button.dataset[dataKey]) || "all");
+          buttons.forEach((candidate) => {
+            const isActive = candidate === button;
+            candidate.classList.toggle("is-active", isActive);
+            candidate.setAttribute("aria-pressed", String(isActive));
+          });
+          applyFilters();
         });
-        applyFilters();
       });
+    };
+
+    bindFilterGroup(filterButtons, "journalFilter", (value) => {
+      activeTag = value;
+    });
+    bindFilterGroup(monthButtons, "journalMonth", (value) => {
+      activeMonth = value;
     });
 
     search?.addEventListener("input", applyFilters);

@@ -916,3 +916,32 @@
     transition: none;
   }
 }
+
+/* 年月筛选：与标签筛选同款 pill，自成一行 */
+.journal-filter-list--months {
+  grid-column: 1 / -1;
+  align-items: center;
+  margin-top: 0.1rem;
+  padding-top: 0.62rem;
+  border-top: 1px solid #efefef;
+}
+
+.journal-filter-label {
+  flex: 0 0 auto;
+  margin-right: 0.18rem;
+  color: #a3a3a3;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+}
+
+.journal-filter-list--months button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.journal-filter-count {
+  opacity: 0.62;
+  font-size: 0.56rem;
+}
