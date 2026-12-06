@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="bwbs-title bwbs-desc">
+  <title id="bwbs-title">大睡大水理论</title>
+  <desc id="bwbs-desc">浅蓝纸面封面，左侧是一排十二个瓶子组成的进度条，已喝掉七个；右侧是一条从夜晚到清晨的睡眠曲线。原创矢量插画。</desc>
+  <defs>
+    <linearGradient id="bwbs-paper" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#eef5fb"/>
+      <stop offset="0.6" stop-color="#e2edf7"/>
+      <stop offset="1" stop-color="#dbe8f4"/>
+    </linearGradient>
+    <linearGradient id="bwbs-water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6aa9e0"/>
+      <stop offset="1" stop-color="#2f6ea8"/>
+    </linearGradient>
+    <linearGradient id="bwbs-night" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2b3f63"/>
+      <stop offset="0.55" stop-color="#4a6f9c"/>
+      <stop offset="1" stop-color="#e3a765"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1600" height="900" fill="url(#bwbs-paper)"/>
+  <g stroke="#ffffff" stroke-opacity="0.55" stroke-width="1">
+    <path d="M0 220H1600M0 450H1600M0 680H1600"/>
+  </g>
+
+  <text x="110" y="132" font-family="Georgia, 'Songti SC', serif" font-size="60" fill="#17334f">大睡大水理论</text>
+  <text x="112" y="182" font-family="Georgia, 'Songti SC', serif" font-size="27" fill="#4a6b86">先用最便宜的两个办法做一遍排除法</text>
+
+  <!-- 左：十二瓶进度条 -->
+  <text x="110" y="300" font-family="Georgia, 'Songti SC', serif" font-size="26" fill="#2f6ea8">大水 · 一提十二瓶，已喝 7</text>
+  <g transform="translate(110,332)">
+    <!-- 已喝（实心） -->
+    <g fill="url(#bwbs-water)">
+      <rect x="0"   y="0" width="40" height="190" rx="14"/>
+      <rect x="62"  y="0" width="40" height="190" rx="14"/>
+      <rect x="124" y="0" width="40" height="190" rx="14"/>
+      <rect x="186" y="0" width="40" height="190" rx="14"/>
+      <rect x="248" y="0" width="40" height="190" rx="14"/>
+      <rect x="310" y="0" width="40" height="190" rx="14"/>
+      <rect x="372" y="0" width="40" height="190" rx="14"/>
+    </g>
+    <!-- 未喝（空心） -->
+    <g fill="none" stroke="#9db9d2" stroke-width="3">
+      <rect x="434" y="0" width="40" height="190" rx="14"/>
+      <rect x="496" y="0" width="40" height="190" rx="14"/>
+      <rect x="558" y="0" width="40" height="190" rx="14"/>
+      <rect x="620" y="0" width="40" height="190" rx="14"/>
+      <rect x="682" y="0" width="40" height="190" rx="14"/>
+    </g>
+    <!-- 瓶盖 -->
+    <g fill="#ffffff" stroke="#9db9d2" stroke-width="2">
+      <rect x="10"  y="-26" width="20" height="26" rx="5"/>
+      <rect x="72"  y="-26" width="20" height="26" rx="5"/>
+      <rect x="134" y="-26" width="20" height="26" rx="5"/>
+      <rect x="196" y="-26" width="20" height="26" rx="5"/>
+      <rect x="258" y="-26" width="20" height="26" rx="5"/>
+      <rect x="320" y="-26" width="20" height="26" rx="5"/>
+      <rect x="382" y="-26" width="20" height="26" rx="5"/>
+      <rect x="444" y="-26" width="20" height="26" rx="5"/>
+      <rect x="506" y="-26" width="20" height="26" rx="5"/>
+      <rect x="568" y="-26" width="20" height="26" rx="5"/>
+      <rect x="630" y="-26" width="20" height="26" rx="5"/>
+      <rect x="692" y="-26" width="20" height="26" rx="5"/>
+    </g>
+    <text x="0" y="238" font-family="Georgia, 'Songti SC', serif" font-size="22" fill="#4a6b86">550 mL × 12 ， 看得见的进度条</text>
+  </g>
+
+  <!-- 右：睡眠曲线 -->
+  <text x="930" y="300" font-family="Georgia, 'Songti SC', serif" font-size="26" fill="#2f6ea8">大睡 · 九小时四十分</text>
+  <g transform="translate(930,330)">
+    <rect x="0" y="0" width="560" height="190" rx="18" fill="#ffffff" fill-opacity="0.6"/>
+    <path d="M20 40 C 120 40, 150 150, 280 150 S 440 60, 540 48"
+          fill="none" stroke="url(#bwbs-night)" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="20" cy="40" r="11" fill="#2b3f63"/>
+    <circle cx="540" cy="48" r="11" fill="#e3a765"/>
+    <text x="4"   y="186" font-family="Georgia, 'Songti SC', serif" font-size="20" fill="#4a6b86">01:00 熄灯</text>
+    <text x="446" y="186" font-family="Georgia, 'Songti SC', serif" font-size="20" fill="#4a6b86">10:40 醒</text>
+  </g>
+
+  <!-- 底部结论 -->
+  <g transform="translate(110,700)">
+    <rect x="-24" y="-44" width="1404" height="104" rx="20" fill="#ffffff" fill-opacity="0.68"/>
+    <text x="8" y="-4" font-family="Georgia, 'Songti SC', serif" font-size="30" fill="#17334f">能被水和觉解决掉的，本来就不配占用注意力；</text>
+    <text x="8" y="40" font-family="Georgia, 'Songti SC', serif" font-size="30" fill="#17334f">解决不掉的，你现在知道它是硬的了。</text>
+  </g>
+</svg>
