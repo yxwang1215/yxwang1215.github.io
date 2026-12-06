@@ -1,0 +1,290 @@
+# 前沿追踪：近一年高影响力的论文与方向。
+# 维护约定（每月一次，或有重磅技术报告/顶会奖项公布时）：
+#   1. 改 updated 与 next_review；新条目写进对应 topic 的 papers，date 用首次公开的年月。
+#   2. 只收有原文可查（arXiv / 官方技术报告 / 官方博客）且被后续工作或主力模型采用的条目；
+#      数字与结论以原文为准，二手解读只放进 resources。
+#   3. 超过 18 个月、已经写进其他方向“标准答案”的条目移到对应方向，这里只留最新的。
+#   4. 页面在 updated 超过 45 天后会自动提示“本专题可能过时”。
+id: frontier
+title: 前沿追踪
+en: Frontier Watch
+icon: "✦"
+tree: false
+updated: "2026-12-06"
+next_review: "2027-01-06"
+summary: 考察“与时俱进”：面试官常问“最近读过哪篇印象深的论文”“某某模型的新架构解决了什么问题”。这里按方向收集近一年被主力模型采用、或改变了社区做法的工作，每条写清楚**解决什么问题、核心做法、能被追问到哪一层**。按月更新。
+focus:
+  - 每个方向至少能讲透一篇：动机 → 方法（能写出关键公式或画出结构）→ 代价与局限 → 你会怎么改进。
+  - 能把新工作放回老问题里讲：混合注意力是在回答“KV cache 随长度线性增长”，GSPO 是在回答“token 级重要性比的方差”。
+  - 被问“最近在关注什么”时，挑一个和岗位相关、自己真的读过实验部分的方向，别只报论文名。
+  - 区分“已被主力模型验证”和“刚出的 preprint”：后者可以讲，但要说清楚证据规模。
+topics:
+  - id: hybrid-attn
+    title: 混合线性注意力与稀疏注意力
+    points:
+      - "主线：用**线性注意力 / 状态空间层**承担大部分层，只保留少量全注意力层（常见 3:1），把 KV cache 与解码成本从随长度线性增长压到近似常数。"
+      - "Gated DeltaNet：delta rule（按误差改写状态 `S ← S(I − β k kᵀ) + β v kᵀ`）加门控衰减 α；Qwen3-Next / Qwen3.5 采用 Gated DeltaNet + Gated Attention 的混合结构。"
+      - "Kimi Linear 的 KDA 把 Gated DeltaNet 的标量门改为逐通道门，与 MLA 按 3:1 交替；报告在 1M 上下文下 KV cache 最多减少 75%、解码吞吐最高 6 倍。"
+      - "另一路是**稀疏全注意力**：DeepSeek-V3.2 的 DSA 用轻量 lightning indexer 给历史 token 打分，每个 query 只对 top-k 做注意力；DeepSeek-V4 进一步把 KV 先压缩再做稀疏选择（CSA/HCA 交替）以支撑 1M 上下文。"
+      - "Gated Attention（NeurIPS 2025 最佳论文）：在 SDPA 输出后加 query 相关的 sigmoid 门，带来非线性与稀疏性，并消除 attention sink；已用于 Qwen3-Next。"
+    papers:
+      - title: "Gated Delta Networks: Improving Mamba2 with Delta Rule"
+        url: https://arxiv.org/abs/2412.06464
+        date: "2024-12"
+        org: NVIDIA / MIT
+        why: 门控衰减 + delta rule，是 Qwen3-Next、Qwen3.5、Kimi Linear 线性层的共同底座。
+      - title: "Gated Attention for Large Language Models: Non-linearity, Sparsity, and Attention-Sink-Free"
+        url: https://arxiv.org/abs/2505.06708
+        date: "2025-05"
+        org: Qwen
+        why: NeurIPS 2025 最佳论文；30 组 15B MoE / 1.7B dense 对比，SDPA 后的 sigmoid 门稳定提升且去掉 attention sink。
+      - title: "Kimi Linear: An Expressive, Efficient Attention Architecture"
+        url: https://arxiv.org/abs/2510.26692
+        date: "2025-10"
+        org: Moonshot AI
+        why: 同训练配方下混合 KDA 超过全 MLA，同时省 KV cache；开源了 KDA kernel 与 vLLM 实现。
+      - title: "DeepSeek-V3.2: Pushing the Frontier of Open Large Language Models"
+        url: https://arxiv.org/abs/2512.02556
+        date: "2025-12"
+        org: DeepSeek
+        why: DSA（lightning indexer + top-k 细粒度选择）通过继续训练接到 MLA 上，长上下文成本大幅下降。
+      - title: "DeepSeek-V4（技术报告与 Hugging Face 解读）"
+        url: https://huggingface.co/blog/deepseekv4
+        date: "2026-04"
+        org: DeepSeek
+        why: 1.6T/49B 激活的 MoE，1M 上下文；CSA/HCA 混合压缩注意力 + mHC 残差 + on-policy 蒸馏合并领域专家。
+    questions:
+      - q: 混合线性注意力为什么还要保留少量全注意力层？比例怎么定？
+        level: 进阶
+        a: |
+          - 线性注意力把历史压进**固定大小的状态**，容量有限：精确检索（大海捞针、长距离拷贝）和需要回看任意位置的任务会掉点。少量全注意力层保留了“随时精确寻址”的能力。
+          - 3:1 左右是目前多家（Qwen3-Next/3.5、Kimi Linear）实验后的折中：全注意力层越少，KV cache 和解码越省，但检索类任务越差。
+          - 定比例的方法：固定总参数和数据，扫描比例，同时看语言建模损失、长上下文检索（RULER、NIAH）和吞吐；位置上一般均匀交错，而不是全堆在底层或顶层。
+          - 追问“为什么用 delta rule 而不是纯加性更新”：加性更新 `S += v kᵀ` 只会累积、无法改写旧关联；delta rule 先按当前 key 读出旧值，再按误差修正，相当于在线最小二乘，记忆冲突更少。
+      - q: DeepSeek 的 DSA 和 NSA、滑动窗口这类稀疏注意力有什么区别？
+        level: 深挖
+        a: |
+          - 滑动窗口是**固定模式**，只看最近 w 个 token，远处信息只能靠层间传递。
+          - NSA 等方法用分块压缩 + 选块 + 窗口三路组合，选择粒度是 block。
+          - DSA 用一个很小的 **lightning indexer**（少头、低精度）给每个历史 token 打分，再做 **token 级 top-k**，主注意力只算这 k 个；复杂度从 O(L²) 降到 O(L·k)，indexer 本身仍是 O(L²) 但非常便宜。
+          - 训练上先冻结主模型、用稠密注意力分布做目标预热 indexer，再整体继续训练，所以可以从已有稠密模型（V3.1-Terminus）迁移过来，而不必从头训练。
+      - q: Gated Attention 的门加在哪里？为什么能消除 attention sink？
+        level: 进阶
+        a: |
+          - 加在**SDPA 输出之后、输出投影 W_O 之前**：`o = (softmax(QKᵀ/√d) V) ⊙ σ(X W_g)`，门由当前 token 的隐藏状态算出，逐头（或逐维）作用。
+          - attention sink 的成因之一是 softmax 必须把概率分出去，当某个头“不想看任何东西”时只能把权重堆到首 token 上。有了输出门，模型可以直接把这个头的输出门控到接近 0，不再需要 sink。
+          - 门同时给 `W_V W_O` 这段低秩线性映射加了非线性，并让输出变稀疏；论文观察到训练更稳定、可用更大学习率，长度外推也更好。
+    resources:
+      - title: Sebastian Raschka：LLM Architecture Gallery（各家新架构对照）
+        url: https://sebastianraschka.com/llm-architecture-gallery/
+        type: 博客
+      - title: "Qwen3.5: Towards Native Multimodal Agents（官方博客）"
+        url: https://www.alibabacloud.com/blog/qwen3-5-towards-native-multimodal-agents_602894
+        type: 博客
+
+  - id: resid-opt
+    title: 残差流与优化器
+    points:
+      - "Hyper-Connections 把单条残差流扩成 n 条并学习它们之间的混合矩阵，但破坏了恒等映射，深层容易不稳定。"
+      - "mHC（DeepSeek）把残差混合矩阵投影到**双随机矩阵**（Birkhoff 多面体，用 Sinkhorn-Knopp 迭代），保证信号不放大也不消失，恢复近似恒等映射；n=4 时报告额外训练时间约 6.7%，DeepSeek-V4 采用。"
+      - "Muon：对二维权重的动量做 Newton–Schulz 迭代近似正交化（把更新的奇异值拉平），Kimi K2 等大规模训练采用；“Muon is Scalable” 指出需要加权重衰减并按形状调整更新尺度才能放大。"
+    papers:
+      - title: "mHC: Manifold-Constrained Hyper-Connections"
+        url: https://arxiv.org/abs/2512.24880
+        date: "2025-12"
+        org: DeepSeek
+        why: ICML 2026；给宽残差流加流形约束，解决 HC 的训练不稳定，已进入 DeepSeek-V4。
+      - title: "Muon is Scalable for LLM Training"
+        url: https://arxiv.org/abs/2502.16982
+        date: "2025-02"
+        org: Moonshot AI
+        why: 把 Muon 推到大模型预训练，给出权重衰减与 RMS 对齐的必要修改。
+    questions:
+      - q: 为什么约束成双随机矩阵就能稳定训练？
+        level: 深挖
+        a: |
+          - 双随机矩阵每行每列和为 1、元素非负，是置换矩阵的凸组合，**谱范数 ≤ 1**，多层连乘后仍是双随机矩阵（集合对乘法封闭）。
+          - 因此深层堆叠时残差流的信号既不会指数放大也不会坍缩，保留了普通残差“恒等映射”带来的梯度通路。
+          - 无约束的 HC 混合矩阵连乘后范数可能爆炸或衰减，这是大规模训练出现 loss spike 的来源。
+          - 代价：每层要做若干次 Sinkhorn 迭代、多读写 n 倍残差，需要 kernel 融合把开销压下来。
+      - q: Muon 和 AdamW 的本质区别是什么？什么参数不用 Muon？
+        level: 进阶
+        a: |
+          - AdamW 是**逐元素**自适应：每个参数按自己的二阶矩缩放。Muon 把二维权重的动量矩阵当整体，做近似正交化 `UΣVᵀ → UVᵀ`，让各个方向的更新幅度一致，避免更新被少数大奇异方向主导。
+          - 正交化用 5 步左右的 Newton–Schulz 迭代，只需矩阵乘，GPU 友好，但在张量并行切分下需要先聚合整块矩阵。
+          - Embedding、输出头、LayerNorm 增益、偏置等一维或特殊参数仍用 AdamW。
+    resources:
+      - title: "Keller Jordan：Muon 原始博客"
+        url: https://kellerjordan.github.io/posts/muon/
+        type: 博客
+
+  - id: rlvr
+    title: RLVR 算法与 RL 扩展规律
+    points:
+      - "GRPO 之后的改进集中在三件事：**裁剪与重要性比的粒度**（GSPO 用序列级比）、**损失聚合与归一化**（DAPO 的 token 级平均、Dr.GRPO 去掉长度与标准差归一）、**采样效率**（DAPO 动态采样过滤全对/全错组）。"
+      - "ScaleRL（Meta 等，ICLR 2026 oral）把 RL 性能对算力拟合成 sigmoid 曲线：渐近上限 A 和效率 B 分开估计；发现损失聚合、归一化等细节主要改变效率而不是上限。"
+      - "“RL 是否真的带来新推理能力”：大 k 的 pass@k 上基座模型常追平甚至超过 RL 模型，说明 RLVR 主要是把已有能力的采样概率提上来；这是面试常见的辩论题。"
+      - "从“只奖励最终答案”到**可验证过程**：DeepSeekMath-V2 训练证明验证器作奖励，让生成器在提交前自查自改，在 IMO 2025、Putnam 2024 上达到金牌水平。"
+    papers:
+      - title: "DAPO: An Open-Source LLM Reinforcement Learning System at Scale"
+        url: https://arxiv.org/abs/2503.14476
+        date: "2025-03"
+        org: ByteDance Seed / 清华 AIR
+        why: Clip-Higher、动态采样、token 级损失、超长惩罚四个改动，后续工作的默认基线。
+      - title: "Does Reinforcement Learning Really Incentivize Reasoning Capacity in LLMs Beyond the Base Model?"
+        url: https://arxiv.org/abs/2504.13837
+        date: "2025-04"
+        org: 清华 LeapLab
+        why: 用大 k pass@k 质疑 RLVR 扩展能力边界，引出“探索不足”的大量后续研究。
+      - title: "Group Sequence Policy Optimization (GSPO)"
+        url: https://arxiv.org/abs/2507.18071
+        date: "2025-07"
+        org: Qwen
+        why: 序列级重要性比与裁剪，MoE RL 更稳定，用于 Qwen3 系列。
+      - title: "The Art of Scaling Reinforcement Learning Compute for LLMs (ScaleRL)"
+        url: https://arxiv.org/abs/2510.13786
+        date: "2025-10"
+        org: Meta 等
+        why: 40 万 GPU 小时的系统消融，给出可预测的 RL 扩展曲线与组合配方。
+      - title: "DeepSeekMath-V2: Towards Self-Verifiable Mathematical Reasoning"
+        url: https://arxiv.org/abs/2511.22570
+        date: "2025-11"
+        org: DeepSeek
+        why: 验证器作奖励 + 自我验证，证明类题目从答案奖励走向过程奖励。
+    questions:
+      - q: GSPO 和 GRPO 的核心差别是什么？为什么对 MoE 更友好？
+        level: 进阶
+        a: |
+          - GRPO 对每个 token 算重要性比 `π_θ(y_t|·)/π_old(y_t|·)` 并逐 token 裁剪，但奖励是给整条序列的，单 token 比的方差很大，长序列上噪声累积。
+          - GSPO 用**序列级比** `(π_θ(y|x)/π_old(y|x))^{1/|y|}`（按长度做几何平均），在序列层面裁剪，优化单位与奖励单位一致。
+          - MoE 中同一 token 在新旧策略下可能路由到不同专家，token 级比剧烈波动，GRPO 需要 Routing Replay 之类的补丁；序列级比把这些波动平均掉，训练更稳，也更容忍训练/推理引擎的精度差异。
+          - 有工作认为 GSPO 的收益主要来自序列级裁剪的正则作用，而非重要性采样本身，可以作为追问时的补充。
+      - q: 怎么回应“RL 只是提高了采样效率，没有教会模型新东西”？
+        level: 深挖
+        a: |
+          - 证据：在大 k 下基座模型的 pass@k 追上甚至超过 RL 后模型，RL 模型的正确解在基座的采样分布里基本都能找到。
+          - 合理的解读：RLVR 在**基座支撑集内重新分配概率**，把 pass@k 变成 pass@1，这在部署上很有价值（推理成本降一个数量级）。
+          - 反例与条件：训练更久、加大探索（熵正则、更高温度、Clip-Higher）、引入基座做不到的新环境或工具时，有工作观察到能力边界外扩；蒸馏强教师则能直接带入基座没有的模式。
+          - 面试中给出的落点：评估 RL 时同时报 pass@1 和大 k 的 pass@k，并关注探索手段。
+      - q: ScaleRL 的 sigmoid 扩展曲线怎么用来做实验决策？
+        level: 进阶
+        a: |
+          - 拟合 `R(C) = R0 + (A − R0) / (1 + (C_mid / C)^B)`：A 是渐近上限，B 控制爬升速度，C_mid 是达到一半增益所需的算力。
+          - 用小算力跑出曲线前段即可外推：比较两个配方时看 **A 是否不同**（决定最终能到哪）和 **B / C_mid**（决定多快到）。
+          - 结论之一：很多看似有效的技巧只改变 B，不改变 A；而模型规模、上下文长度、损失类型等会改变 A。因此小规模“谁先涨”不一定代表大规模“谁更高”。
+
+  - id: opd
+    title: On-policy 蒸馏
+    points:
+      - "做法：学生自己采样轨迹，教师对**每个 token** 给出 log-prob，按逐 token 反向 KL `KL(π_s ‖ π_t)` 训练学生；兼具 RL 的 on-policy 与 SFT 的稠密信号。"
+      - "相比离线蒸馏（SFT 教师输出）：避免学生在自己会犯错的状态上没见过教师示范（曝光偏差）；相比 RL：每个 token 都有监督，样本效率高得多。"
+      - "工业用法：Qwen3 小模型用它从大模型蒸馏推理能力；DeepSeek-V4 先分别训练领域专家（SFT + GRPO），再用 on-policy 蒸馏合并成一个模型。"
+      - "已知问题：教师与学生思考模式差异大时不稳定；需要教师在线推理，算力开销在教师前向上。"
+    papers:
+      - title: "On-Policy Distillation（Thinking Machines Lab 博客）"
+        url: https://thinkingmachines.ai/blog/on-policy-distillation/
+        date: "2025-10"
+        org: Thinking Machines Lab
+        why: 把 OPD 讲清楚并给出与 SFT / RL 的成本对比，带火了这个方向。
+      - title: "Qwen3 Technical Report"
+        url: https://arxiv.org/abs/2505.09388
+        date: "2025-05"
+        org: Qwen
+        why: 小模型后训练用强到弱的 on-policy 蒸馏代替逐个跑 RL。
+    questions:
+      - q: On-policy 蒸馏为什么用反向 KL？和正向 KL 有什么区别？
+        level: 进阶
+        a: |
+          - 反向 KL `KL(π_s ‖ π_t) = E_{y~π_s}[log π_s − log π_t]`：期望在**学生的分布**下取，正好用学生自己的采样估计，天然 on-policy；它是 mode-seeking，学生会集中在教师的高概率模式上，不去覆盖学生能力之外的长尾。
+          - 正向 KL `KL(π_t ‖ π_s)` 需要教师的样本（离线蒸馏），mode-covering，小学生容量不够时会把概率摊薄、生成更散。
+          - 逐 token 的反向 KL 可以看成每步奖励 `r_t = log π_t(y_t) − log π_s(y_t)` 的 RL，所以能直接复用 RL 框架。
+      - q: 什么时候选 on-policy 蒸馏，什么时候选 RL？
+        level: 进阶
+        a: |
+          - 有更强的教师且目标是“学到教师水平” → OPD，稠密信号、成本低、收敛快。
+          - 要超过现有最强模型，或任务只有结果可验证、没有合适教师 → RL。
+          - 常见组合：先 RL 训练若干领域专家，再用 OPD 把专家合并进一个学生；或 RL 后用 OPD 恢复被 RL 遗忘的通用能力。
+
+  - id: latent-loop
+    title: 循环深度与潜在推理
+    points:
+      - "思路：不增加参数，让同一组层**循环多次**，在隐空间里多算几步，用来替代或补充显式长 CoT。"
+      - "Ouro（字节等）把循环写进预训练（7.7T token），用熵正则的退出门学习每个 token 用几次循环；报告 1.4B/2.6B 模型可对标最大 12B 的标准模型，提升主要在知识组合与多跳推理，而非知识存储量。"
+      - "TRM（Samsung SAIL）只用 7M 参数、2 层网络递归细化潜在状态和答案，在 ARC-AGI-1 上 45%，说明“递归计算”而非“参数量”在某些推理任务上起主要作用。"
+      - "追问方向：循环模型的 KV cache 随循环数增长、推理延迟、何时提前退出，以及与 MoE 的结合。"
+    papers:
+      - title: "Scaling Latent Reasoning via Looped Language Models (Ouro)"
+        url: https://arxiv.org/abs/2510.25741
+        date: "2025-10"
+        org: ByteDance Seed 等
+        why: 第一个在万亿 token 规模预训练的开源循环语言模型家族。
+      - title: "Less is More: Recursive Reasoning with Tiny Networks (TRM)"
+        url: https://arxiv.org/abs/2510.04871
+        date: "2025-10"
+        org: Samsung SAIL Montréal
+        why: 极小递归网络在 ARC-AGI 上超过多数大模型，引发“深度 vs 宽度”的讨论。
+    questions:
+      - q: 循环 Transformer 相比加深网络或加长 CoT 有什么好处和代价？
+        level: 深挖
+        a: |
+          - 好处：参数不变、计算深度可变，可按 token 难度自适应分配算力；推理在隐空间完成，不受“必须用文字写出来”的带宽限制。
+          - 相比加深：参数共享省显存与存储，但同等 FLOPs 下表达能力通常略弱于不共享的深网络。
+          - 相比长 CoT：不产生可读的中间过程，难以监督和审计；而 CoT 可以用 RL 直接优化。
+          - 代价：每次循环都要算 attention 并（若各循环独立缓存）存 KV，长上下文下显存与延迟随循环数线性增长；训练时循环展开带来的梯度不稳定，需要截断反传或特殊归一化。
+
+  - id: agent-ctx
+    title: Agent：上下文工程与多智能体
+    points:
+      - "上下文工程：长任务中决定**放什么进上下文**——压缩历史、外部记忆、工具输出裁剪、把经验写成可复用的“playbook”。"
+      - "ACE（ICLR 2026）：把上下文当成不断演化的 playbook，生成 → 反思 → 增量整理，避免反复重写导致的“上下文坍缩”和偏向简短的“简洁偏差”；不需要标签，靠执行反馈改进。"
+      - "并行多智能体：Kimi K2.5 的 Agent Swarm 把任务分解成异构子问题并发执行，报告相比单 agent 最多 4.5 倍延迟下降。"
+      - "长上下文与 agent 结合：DeepSeek-V4、Qwen3.5 等把 1M 上下文、工具调用和 agentic RL 作为主要卖点，面试常问“长上下文能否替代 RAG / 记忆”。"
+    papers:
+      - title: "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models (ACE)"
+        url: https://arxiv.org/abs/2510.04618
+        date: "2025-10"
+        org: Stanford / SambaNova 等
+        why: 在 AppWorld 上用开源模型追平榜首生产级 agent，代表“改上下文而不改权重”的自我改进路线。
+      - title: "Kimi K2.5: Visual Agentic Intelligence"
+        url: https://arxiv.org/abs/2602.02276
+        date: "2026-02"
+        org: Moonshot AI
+        why: 开源多模态 agent 模型，提出 Agent Swarm 并行分解执行。
+    questions:
+      - q: 长任务 agent 的上下文快满了，你会怎么设计上下文管理？
+        level: 进阶
+        a: |
+          - **分层**：系统提示与工具定义固定在前（利于 prefix cache）；任务目标与当前计划常驻；历史轨迹按时间衰减压缩。
+          - **工具输出**：大结果落盘或进外部存储，只把摘要和句柄放进上下文，需要时再读。
+          - **压缩**：定期把已完成的子任务总结成要点，保留关键决策、失败原因和未完成事项；避免反复整体重写，以免细节逐步丢失（ACE 所说的 context collapse），改为增量追加、合并、去重。
+          - **子 agent**：把可并行或探索性的子任务交给独立上下文的子 agent，只回传结论。
+          - 评测：看长任务成功率随步数的变化，以及压缩前后关键信息的召回。
+      - q: 1M 上下文的模型出来了，RAG 还有必要吗？
+        level: 基础
+        a: |
+          - 有。成本与延迟：每次都塞满 1M token 的 prefill 很贵，即使有稀疏注意力也远高于检索几千 token。
+          - 规模：企业知识库远超 1M token，且持续更新；检索能处理增量，而上下文需要重新填充。
+          - 质量：上下文越长，模型对中段信息的利用越不可靠；检索 + rerank 能先把证据密度提上去。
+          - 可控：检索结果可以做权限过滤和来源引用。
+          - 合理组合：用检索缩小范围，再把较大的候选集（几十 K 到几百 K）交给长上下文模型做综合。
+
+  - id: watch
+    title: 怎么持续跟进
+    points:
+      - "**一手来源**：主力模型的技术报告（DeepSeek、Qwen、Kimi、GLM、MiniMax、Llama、Gemma）往往比单篇论文更能反映工业界真实做法。"
+      - "**筛选信号**：被两家以上主力模型采用、有开源实现、或拿到顶会奖项（NeurIPS / ICML / ICLR 最佳论文与 oral）。"
+      - "**每周 30 分钟**：扫 Hugging Face Daily Papers 与 arXiv cs.CL/cs.LG 新文，只精读一篇，写下“问题—方法—证据—疑问”四行笔记。"
+      - "**面试表达**：先说动机和一句话方法，再给一个关键数字，最后说局限或你会怎么改进；被追问实现细节时能画出结构或写出公式。"
+    resources:
+      - title: Hugging Face Daily Papers
+        url: https://huggingface.co/papers
+        type: 聚合
+      - title: arXiv cs.CL 最新论文
+        url: https://arxiv.org/list/cs.CL/recent
+        type: 聚合
+      - title: Sebastian Raschka：Ahead of AI（月度论文与架构解读）
+        url: https://magazine.sebastianraschka.com/
+        type: 博客
+      - title: NeurIPS 2025 最佳论文公告
+        url: https://blog.neurips.cc/2025/11/26/announcing-the-neurips-2025-best-paper-awards/
+        type: 奖项

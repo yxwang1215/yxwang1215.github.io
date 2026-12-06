@@ -95,9 +95,7 @@
 .iv-nav ol { list-style: none; margin: 0; padding: 0; }
 .iv-nav > ol > li { margin: 0 0 .35rem; }
 .iv-nav ol ol { padding-left: .8rem; border-left: 1px solid var(--iv-line); margin: .2rem 0 .5rem .2rem; display: none; }
-.iv-nav li:has(> a.is-active) > ol { display: block; }
-.iv-nav li.is-manual-open > ol { display: block !important; }
-.iv-nav li.is-manual-closed > ol { display: none !important; }
+.iv-nav li.is-open > ol { display: block; }
 .iv-nav__title { display: flex; justify-content: space-between; align-items: center; gap: .3rem; }
 .iv-nav__tools { display: inline-flex; gap: .15rem; text-transform: none; letter-spacing: 0; }
 .iv-nav__tools button { border: 0; background: var(--iv-soft); color: var(--iv-muted); font-size: .66rem; padding: .12rem .35rem; border-radius: 5px; cursor: pointer; }
@@ -112,6 +110,16 @@
 .iv-nav a.is-active { font-weight: 700; }
 .iv-nav a span { font-size: .7rem; font-variant-numeric: tabular-nums; color: #a0a4ae; }
 .iv-nav ol ol a { font-size: .8rem; }
+.iv-nav ol ol a { position: relative; padding: .18rem .45rem; margin-left: -.45rem; border-radius: 6px; transition: background .15s, color .15s; }
+.iv-nav ol ol a.is-current { color: var(--iv-accent); background: var(--iv-accent-soft); font-weight: 700; }
+.iv-nav ol ol a.is-current::before { content: ""; position: absolute; left: -.42rem; top: .25rem; bottom: .25rem; width: 2px; border-radius: 2px; background: var(--iv-accent); }
+.iv-nav__tools button.is-on { color: var(--iv-accent); background: var(--iv-accent-soft); }
+
+/* Back to top */
+.iv-top { position: fixed; right: 1.4rem; bottom: 1.6rem; z-index: 950; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 1px solid var(--iv-line); background: rgba(255, 255, 255, .95); color: var(--iv-ink); box-shadow: 0 6px 20px rgba(32, 35, 43, .14); cursor: pointer; display: grid; place-items: center; font-size: 1.15rem; line-height: 1; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .2s, transform .2s, color .15s, border-color .15s; }
+.iv-top.is-shown { opacity: 1; transform: none; pointer-events: auto; }
+.iv-top:hover { color: var(--iv-accent); border-color: var(--iv-accent); }
+@media (max-width: 600px) { .iv-top { right: .9rem; bottom: 1rem; } }
 
 /* Direction */
 .iv-dir { margin: 0 0 3rem; scroll-margin-top: 5rem; }
@@ -240,7 +248,7 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
   @page { margin: 14mm 12mm; }
   html, body { background: #fff !important; }
   .masthead, #site-nav, .page__footer, .yx-search-btn, .yx-pet, .yx-terminal, .yx-palette,
-  .iv-toolbar, .iv-search-status, .iv-nav, .iv-quiz, .iv-overview, .iv-tree-tools, .iv-q__done,
+  .iv-toolbar, .iv-search-status, .iv-nav, .iv-top, .iv-quiz, .iv-overview, .iv-tree-tools, .iv-q__done,
   .iv-hero__actions, .iv-hero__stats, [data-iv-print], .iv-twisty, .iv-tree-count { display: none !important; }
   .page__content, .interview-page .page__content { max-width: none !important; padding: 0 !important; }
   .iv-layout { display: block; }
@@ -299,3 +307,15 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-grade--hard { border-color: #f1dca8; color: #9a6b12; }
 .iv-grade--good { border-color: #b9e2cc; color: var(--iv-green); }
 .iv-quiz__answer .highlighter-rouge pre { margin: 0; }
+
+/* Frontier watch: paper cards and freshness line */
+.iv-fresh { margin: .5rem 0 0; font-size: .8rem; color: var(--iv-muted); }
+.iv-fresh b { color: var(--iv-ink); font-variant-numeric: tabular-nums; }
+.iv-fresh.is-stale { color: var(--iv-pink); }
+.iv-papers { list-style: none; margin: .3rem 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.iv-papers li { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); gap: .7rem; align-items: start; border: 1px solid var(--iv-line); border-radius: 12px; padding: .6rem .85rem; background: #fff; margin: 0; }
+.iv-papers__date { font-size: .74rem; font-weight: 700; color: var(--iv-accent); background: var(--iv-accent-soft); border-radius: 6px; padding: .12rem .4rem; text-align: center; font-variant-numeric: tabular-nums; }
+.iv-papers a { color: var(--iv-ink); font-weight: 600; font-size: .9rem; text-decoration: none; }
+.iv-papers a:hover { color: var(--iv-accent); }
+.iv-papers__org { margin-left: .45rem; font-size: .72rem; color: var(--iv-muted); }
+.iv-papers p { margin: .2rem 0 0; font-size: .84rem; line-height: 1.6; color: #4a4e59; }

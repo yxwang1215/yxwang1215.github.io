@@ -7,9 +7,9 @@ author_profile: false
 wide: true
 page_class: "interview-page"
 extra_css:
-  - /assets/css/interview.css?v=20261206-iv-v3
+  - /assets/css/interview.css?v=20261206-iv-v4
 extra_js:
-  - /assets/js/interview.js?v=20261206-iv-v3
+  - /assets/js/interview.js?v=20261206-iv-v4
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign total_q = 0 -%}
@@ -88,8 +88,8 @@ extra_js:
       </li>
       {%- endfor -%}
       <li><a href="{{ '/interview/oj/' | relative_url }}">手撕 OJ ↗</a></li>
-      <li><a href="#iv-library">综合资料库</a></li>
-      <li><a href="#iv-sources">参考来源</a></li>
+      <li><a href="#iv-library" data-iv-nav="iv-library">综合资料库</a></li>
+      <li><a href="#iv-sources" data-iv-nav="iv-sources">参考来源</a></li>
     </ol>
   </nav>
 
@@ -104,6 +104,9 @@ extra_js:
           <button type="button" class="iv-btn iv-btn--sm" data-iv-print="{{ d.id }}">导出本专题 PDF</button>
         </div>
         <p class="iv-dir__summary">{{ d.summary | markdownify | remove: '<p>' | remove: '</p>' }}</p>
+        {%- if d.updated and d.next_review -%}
+        <p class="iv-fresh" data-iv-fresh="{{ d.updated }}">本专题更新于 <b>{{ d.updated }}</b> · 按月更新，下次计划 {{ d.next_review }}</p>
+        {%- endif -%}
         {%- if d.focus -%}
         <div class="iv-focus">
           <p class="iv-focus__title">准备重点</p>
@@ -137,6 +140,14 @@ extra_js:
         {%- if t.points -%}<p class="iv-sub">要点速记</p>{%- endif -%}
         {%- if t.points -%}
         <ul class="iv-points">{% for p in t.points %}<li>{{ p | markdownify | remove: '<p>' | remove: '</p>' }}</li>{% endfor %}</ul>
+        {%- endif -%}
+        {%- if t.papers -%}
+        <p class="iv-sub">代表工作</p>
+        <ul class="iv-papers">
+          {%- for pp in t.papers -%}
+          <li><span class="iv-papers__date">{{ pp.date }}</span><div><a href="{{ pp.url }}" target="_blank" rel="noopener">{{ pp.title }}</a>{% if pp.org %}<small class="iv-papers__org">{{ pp.org }}</small>{% endif %}<p>{{ pp.why | markdownify | remove: '<p>' | remove: '</p>' }}</p></div></li>
+          {%- endfor -%}
+        </ul>
         {%- endif -%}
         {%- if t.questions.size > 0 -%}
         <div class="iv-qs">
@@ -191,6 +202,8 @@ extra_js:
     </section>
   </div>
 </div>
+
+<button type="button" class="iv-top" data-iv-top aria-label="回到顶部" title="回到顶部">↑</button>
 
 <div class="iv-quiz" data-iv-quiz-modal hidden>
   <div class="iv-quiz__card" role="dialog" aria-modal="true" aria-labelledby="iv-quiz-q">

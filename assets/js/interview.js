@@ -184,6 +184,7 @@
       dir.hidden = filtering && !anyTopic && !treeVisible;
     });
 
+    if (typeof onScroll === 'function') onScroll();
     var status = document.querySelector('[data-iv-status]');
     if (filtering) {
       status.hidden = false;
@@ -334,54 +335,138 @@
     e.target.value = '';
   });
 
-  /* ---------------- Side nav: automatic (follows scroll) plus manual open/close ---------------- */
+  /* ---------------- Side nav: follows the reading position ----------------
+   * The direction you are reading is expanded and every other one folds away; the
+   * sub-section under the reading line is highlighted. "全部展开 / 全部收起" switch the
+   * whole list; "自动" goes back to following the page. A click on one triangle only
+   * overrides that direction until you scroll into another one. */
 
-  var NAV_KEY = 'yx-iv-nav-v1';
-  var navState = {};
-  try { navState = JSON.parse(localStorage.getItem(NAV_KEY) || '{}') || {}; } catch (e) { navState = {}; }
+  var NAV_KEY = 'yx-iv-nav-mode-v2';
+  try { localStorage.removeItem('yx-iv-nav-v1'); } catch (e) { /* old per-direction state kept stale folds */ }
+  var navMode = 'auto';
+  try { navMode = localStorage.getItem(NAV_KEY) || 'auto'; } catch (e) { /* ignore */ }
+  var override = {};          // dir id → true/false, cleared when the active direction changes
+  var activeTop = null, activeSub = null, pinned = null;
+  var nav = document.querySelector('.iv-nav');
+  var navDirs = $$('[data-iv-nav-li]');
+  var topLinks = {};
+  $$('[data-iv-nav]').forEach(function (a) { topLinks[a.getAttribute('data-iv-nav')] = a; });
+  var subLinks = {};
+  $$('.iv-nav ol ol a[href^="#"]').forEach(function (a) { subLinks[a.getAttribute('href').slice(1)] = a; });
+
+  // Reading targets: every direction (plus the library and sources) and, inside each, its tree and topics.
+  var tops = Object.keys(topLinks).map(function (id) { return document.getElementById(id); }).filter(Boolean);
+  var subsOf = {};
+  tops.forEach(function (sec) {
+    subsOf[sec.id] = Object.keys(subLinks).map(function (id) { return document.getElementById(id); })
+      .filter(function (el) { return el && sec.contains(el); });
+  });
+
   function syncNav() {
-    $$('[data-iv-nav-li]').forEach(function (li) {
-      var id = li.getAttribute('data-iv-nav-li'), st = navState[id];
-      li.classList.toggle('is-manual-open', st === 'open');
-      li.classList.toggle('is-manual-closed', st === 'closed');
-      var sub = li.querySelector(':scope > ol');
-      var shown = sub && getComputedStyle(sub).display !== 'none';
-      li.querySelector('[data-iv-nav-toggle]').setAttribute('aria-expanded', shown ? 'true' : 'false');
+    navDirs.forEach(function (li) {
+      var id = li.getAttribute('data-iv-nav-li');
+      var open = id in override ? override[id] : navMode === 'open' ? true : navMode === 'close' ? false : id === activeTop;
+      li.classList.toggle('is-open', open);
+      li.querySelector('[data-iv-nav-toggle]').setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-    try { localStorage.setItem(NAV_KEY, JSON.stringify(navState)); } catch (e) { /* ignore */ }
+    $$('[data-iv-nav-all]').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-iv-nav-all') === navMode); });
   }
+
+  function readingLine() {
+    var bar = document.querySelector('.iv-toolbar');
+    var b = bar ? bar.getBoundingClientRect().bottom : 0;
+    return Math.max(b + 48, 130);
+  }
+  function lastPassed(list, line) {
+    var hit = null;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (el.hidden || !el.offsetParent) continue;
+      if (el.getBoundingClientRect().top <= line) hit = el; else break;
+    }
+    return hit;
+  }
+  function spy() {
+    var line = readingLine();
+    var top = lastPassed(tops, line), sub = top ? lastPassed(subsOf[top.id], line) : null;
+    // A link you just clicked stays current until you scroll by hand (the last
+    // topics on the page can never reach the reading line on their own).
+    if (pinned) {
+      var r = pinned.getBoundingClientRect();
+      if (r.top < innerHeight && r.bottom > 0) {
+        top = tops.filter(function (s) { return s.contains(pinned); })[0] || top;
+        sub = subLinks[pinned.id] ? pinned : null;
+      } else pinned = null;
+    }
+    var topId = top ? top.id : null, subId = sub ? sub.id : null;
+    if (topId === activeTop && subId === activeSub) return;
+    if (topId !== activeTop) override = {};
+    activeTop = topId; activeSub = subId;
+    Object.keys(topLinks).forEach(function (k) { topLinks[k].classList.toggle('is-active', k === topId); });
+    Object.keys(subLinks).forEach(function (k) { subLinks[k].classList.toggle('is-current', k === subId); });
+    syncNav();
+    keepVisible(subId ? subLinks[subId] : topId ? topLinks[topId] : null);
+  }
+  // Scroll the nav panel itself (never the page) so the current entry stays in view.
+  function keepVisible(a) {
+    if (!a || !nav || nav.scrollHeight <= nav.clientHeight) return;
+    var n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
+    if (r.top < n.top + 40) nav.scrollTop -= n.top + 40 - r.top;
+    else if (r.bottom > n.bottom - 40) nav.scrollTop += r.bottom - n.bottom + 40;
+  }
+
+  var ticking = false;
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; spy(); }); } }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  ['wheel', 'touchmove', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { pinned = null; }, { passive: true }); });
+
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-iv-nav-toggle]');
     if (t) {
       var id = t.getAttribute('data-iv-nav-toggle');
-      navState[id] = t.getAttribute('aria-expanded') === 'true' ? 'closed' : 'open';
+      override[id] = t.getAttribute('aria-expanded') !== 'true';
       syncNav();
       return;
     }
     var all = e.target.closest('[data-iv-nav-all]');
     if (all) {
-      var mode = all.getAttribute('data-iv-nav-all');
-      $$('[data-iv-nav-li]').forEach(function (li) {
-        var id = li.getAttribute('data-iv-nav-li');
-        if (mode === 'auto') delete navState[id]; else navState[id] = mode === 'open' ? 'open' : 'closed';
-      });
+      navMode = all.getAttribute('data-iv-nav-all');
+      override = {};
+      try { localStorage.setItem(NAV_KEY, navMode); } catch (err) { /* ignore */ }
       syncNav();
+      return;
+    }
+    var link = e.target.closest('.iv-nav a[href^="#"]');
+    if (link) {
+      pinned = document.getElementById(link.getAttribute('href').slice(1));
+      setTimeout(spy, 60);
     }
   });
 
-  /* ---------------- Active section in the side nav ---------------- */
+  /* ---------------- Freshness of time-sensitive sections ---------------- */
 
-  if ('IntersectionObserver' in window) {
-    var links = {};
-    $$('[data-iv-nav]').forEach(function (a) { links[a.getAttribute('data-iv-nav')] = a; });
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        Object.keys(links).forEach(function (k) { links[k].classList.toggle('is-active', k === en.target.id); });
-        syncNav();
-      });
-    }, { rootMargin: '-30% 0px -60% 0px' });
-    $$('[data-iv-dir]').forEach(function (s) { io.observe(s); });
+  $$('[data-iv-fresh]').forEach(function (el) {
+    var days = Math.floor((Date.now() - Date.parse(el.getAttribute('data-iv-fresh') + 'T00:00:00')) / 864e5);
+    if (days > 45) {
+      el.classList.add('is-stale');
+      el.appendChild(document.createTextNode(' · 已 ' + days + ' 天未更新，内容可能过时'));
+    }
+  });
+
+  /* ---------------- Back to top ---------------- */
+
+  var toTop = document.querySelector('[data-iv-top]');
+  if (toTop) {
+    var showTop = function () { toTop.classList.toggle('is-shown', window.scrollY > 600); };
+    window.addEventListener('scroll', showTop, { passive: true });
+    toTop.addEventListener('click', function () {
+      pinned = null;
+      var smooth = !window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
+      if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    });
+    showTop();
   }
 
   // Opening a #hash inside a collapsed tree or question reveals it.
@@ -436,8 +521,9 @@
     if (b) exportPdf(b.getAttribute('data-iv-print'));
   });
 
-  syncNav();
   refreshProgress();
   refreshDue();
   reveal();
+  spy();
+  syncNav();
 })();

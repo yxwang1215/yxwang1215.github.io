@@ -1,5 +1,5 @@
 updated: "2026-12-06"
-order: [foundations, pretrain, posttrain, infra, inference, multimodal, agent, coding, strategy]
+order: [foundations, pretrain, posttrain, infra, inference, multimodal, agent, frontier, coding, strategy]
 trends:
   - 后训练是追问最深的方向：PPO/DPO/GRPO 公式、优势与 KL、reward hacking 必须能推能讲；GRPO 的改进（DAPO、Dr.GRPO、GSPO）成为常见追问。
   - 异步 rollout、Agentic RL 的奖励粒度与信用分配、用户模拟器、在线蒸馏开始出现在 RL 岗面试中。
