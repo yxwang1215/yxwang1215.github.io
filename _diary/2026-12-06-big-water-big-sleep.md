@@ -6,6 +6,9 @@ excerpt: "楼下搬回来一提今麦郎蓝标，550mL×12。抱着它上楼的�
 cover: /images/diary/2026-12-06-big-water-big-sleep.svg
 cover_alt: "浅蓝纸面封面，左侧十二个瓶子组成的进度条已喝掉七个，右侧是一条从熄灯到清晨的睡眠曲线"
 cover_caption: "一提十二瓶的可视化进度条。原创矢量插画，并非当天实拍。"
+redirect_from:
+  - /journal/2026-12-05-big-water-big-sleep/
+  - /diary/2026-12-06-big-water-big-sleep/
 tags:
   - 随笔
 ---
