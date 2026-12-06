@@ -224,6 +224,100 @@
     'Pruning is easy. Knowing what you pruned is research.'
   ];
 
+  var SITE = window.YX_SITE || {};
+  var LINKS = {
+    cv: SITE.cv || '/_pdf/yxwang_resume_261109.pdf',
+    github: 'https://github.com/' + (SITE.github || 'yxwang1215'),
+    scholar: SITE.scholar || 'https://scholar.google.com/citations?user=UQgYoZ4AAAAJ&hl=en',
+    email: SITE.email || 'yxwang1215@gmail.com'
+  };
+  var THEMES = ['default', 'dracula', 'matrix', 'solarized', 'paper'];
+  var TERM_THEME_KEY = 'yx-term-theme';
+  var TERM_HIST_KEY = 'yx-term-history';
+  var CAT_FILES = ['about', 'now', 'secrets.txt'];
+
+  var MAN = {
+    help: 'list the everyday commands',
+    ls: 'list every section of the site',
+    tree: 'draw the site map',
+    cd: 'cd <section> — jump to a section (Tab completes)',
+    open: 'open <query> — jump to the best search hit',
+    search: 'search <query> — list search hits',
+    cat: 'cat about | now | secrets.txt',
+    journal: 'latest journal entries',
+    contact: 'show the email address and copy it',
+    cv: 'open the CV (PDF) in a new tab',
+    github: 'open GitHub in a new tab',
+    scholar: 'open Google Scholar in a new tab',
+    share: 'copy the link of this page',
+    theme: 'theme [default | dracula | matrix | solarized | paper] — remembered by your browser',
+    train: 'train [steps] — launch a (fake) training run. Ctrl+C to kill it',
+    sl: 'a shiba runs across the screen',
+    shibasay: 'shibasay <text> — the shiba says it',
+    pet: 'summon or dismiss the shiba desk pet',
+    treat: 'give the shiba a treat',
+    fortune: 'one line of research wisdom',
+    neofetch: 'system info, shiba edition',
+    'nvidia-smi': 'check the (imaginary) GPUs',
+    uname: 'which OS you are browsing from',
+    uptime: 'how long this tab has been open',
+    history: 'history [-c] — show or clear past commands (kept in your browser)',
+    secrets: 'you found it',
+    clear: 'clear the screen (also Ctrl+L, cls)',
+    exit: 'close the terminal (also Esc)'
+  };
+
+  var SECRETS = [
+    'Things the help page does not tell you',
+    '  sudo make me a sandwich      sudo rm -rf /      cat .env',
+    '  vim   emacs   rm   ping   ipconfig   matrix',
+    '  train 300                    (watch the loss; sometimes it goes NaN)',
+    '  sl                           shibasay 你好',
+    '  cmd1 ; cmd2   or   cmd1 && cmd2      run several commands',
+    '  Windows muscle memory works too: cls  dir  type  ver',
+    '',
+    'Outside the terminal',
+    '  ⌘K / Ctrl+K or /   search the whole site',
+    '  click the shiba for advice; the 7th pat is special',
+    '  double-click it to put it to sleep; it also naps after 45 s of stillness',
+    '  add #terminal or #search to any URL to open them directly'
+  ];
+
+  function detectOS() {
+    var ua = navigator.userAgent || '';
+    if (/Windows/.test(ua)) return 'Windows';
+    if (/iPhone|iPad|iPod/.test(ua)) return 'iOS';
+    if (/Android/.test(ua)) return 'Android';
+    if (/Mac/.test(ua)) return 'macOS';
+    if (/CrOS/.test(ua)) return 'ChromeOS';
+    if (/Linux/.test(ua)) return 'Linux';
+    return 'somewhere nice';
+  }
+  var PAGE_START = Date.now();
+
+  function repeat(ch, n) { var r = ''; while (n-- > 0) r += ch; return r; }
+  function textWidth(t) {
+    var w = 0;
+    for (var i = 0; i < t.length; i++) w += t.charCodeAt(i) > 0x2e7f ? 2 : 1;
+    return w;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = el('textarea', { style: 'position:fixed;left:-9999px;top:0', readonly: '' });
+      ta.value = text;
+      doc.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
+      doc.body.removeChild(ta);
+      if (ok) resolve(); else reject(new Error('copy failed'));
+    });
+  }
+  function isBacktick(e) {
+    return e.key === '`' || e.key === '·' || (e.code === 'Backquote' && !e.shiftKey && (e.key === 'Dead' || e.key === 'Unidentified'));
+  }
+
   function buildTerminal() {
     var out = el('div', { 'class': 'yx-term__out', 'aria-live': 'polite' });
     var prompt = el('span', { 'class': 'yx-term__prompt', text: 'guest@yxwang:~$' });
@@ -241,9 +335,36 @@
     doc.body.appendChild(root);
 
     var history = [];
-    var cursor = 0;
+    try { history = JSON.parse(store(TERM_HIST_KEY) || '[]') || []; } catch (e) { history = []; }
+    var cursor = history.length;
     var cwd = '~';
     var booted = false;
+    var job = null;
+
+    function applyTheme(name) {
+      if (name && name !== 'default') root.setAttribute('data-theme', name);
+      else root.removeAttribute('data-theme');
+    }
+    applyTheme(store(TERM_THEME_KEY));
+
+    function saveHistory() { store(TERM_HIST_KEY, JSON.stringify(history.slice(-100))); }
+    function stopJob(note) {
+      if (!job) return false;
+      job.stop();
+      job = null;
+      if (note) print(note, 'is-dim');
+      return true;
+    }
+    function startJob(intervalMs, frame) {
+      stopJob();
+      var id = setInterval(function () { if (frame() === false) { clearInterval(id); if (job && job.id === id) job = null; } }, intervalMs);
+      job = { id: id, stop: function () { clearInterval(id); } };
+    }
+    function cols() { return Math.max(30, Math.floor((body.clientWidth - 32) / 8.2)); }
+    function openExternal(label, url) {
+      printLink(label + '  ↗', url);
+      window.open(url, '_blank', 'noopener');
+    }
 
     function print(text, cls) {
       var node = el('pre', { 'class': 'yx-term__row' + (cls ? ' ' + cls : '') });
@@ -271,11 +392,17 @@
           '  cat about | now    short text',
           '  journal            latest journal entries',
           '  whoami | date | fortune | neofetch | nvidia-smi',
-          '  pet                summon or dismiss the shiba',
+          '  tree               site map',
+          '  contact | cv | github | scholar | share',
+          '  theme <name>       default dracula matrix solarized paper',
+          '  train | sl | shibasay <text>',
+          '  pet | treat        summon the shiba / give it a treat',
           '  game | playground  the fun bits',
           '  interview | oj     LLM interview handbook / online judge',
+          '  man <command>      what a command does',
           '  clear | exit'
         ].join('\n'));
+        print('psst… try `secrets`', 'is-dim');
       },
       ls: function () {
         print(Object.keys(ROUTES).map(function (k) { return k + '/'; }).join('  '), 'is-accent');
@@ -294,6 +421,8 @@
           print('Yuxuan Wang 王宇轩 — incoming Ph.D. student at Peking University (2027).\nEfficient multimodal LLMs, KV-cache compression, and post-training.\nMore: cd about');
         } else if (what === 'now' || what === 'now.md') {
           print('See what I am up to right now → cd now');
+        } else if (what === 'secrets' || what === 'secrets.txt') {
+          commands.secrets();
         } else if (what === '/etc/passwd' || what === '.env') {
           print('cat: ' + args[0] + ': nice try 🙂', 'is-err');
         } else {
@@ -319,7 +448,7 @@
           '  ( o.o )     ----------------',
           '   > ^ <      OS: Jekyll on GitHub Pages',
           '  /|   |\\     Host: ' + window.location.host,
-          ' (_|   |_)    Shell: yxsh 0.1',
+          ' (_|   |_)    Shell: yxsh 0.2 · ' + detectOS(),
           '              Research: efficient MLLMs, KV cache',
           '              Uptime: since 2023 at Xidian',
           '              Pet: 1 shiba (type `pet`)'
@@ -357,15 +486,168 @@
       rm: function () { print('rm: refusing to remove anything on a homepage.', 'is-err'); },
       vim: function () { print('You are now stuck in vim. Just kidding — type exit.', 'is-dim'); },
       emacs: function () { commands.vim(); },
-      history: function () { history.forEach(function (h, i) { print(pad(String(i + 1), 4) + h); }); },
+      history: function (args) {
+        if (args[0] === '-c') { history = []; cursor = 0; saveHistory(); print('history cleared', 'is-dim'); return; }
+        history.forEach(function (h, i) { print(pad(String(i + 1), 4) + h); });
+      },
+      secrets: function () { print(SECRETS.join('\n'), 'is-accent'); },
+      man: function (args) {
+        var name = (args[0] || '').toLowerCase();
+        if (!name) { commands.help(); return; }
+        if (MAN[name]) print(name + ' — ' + MAN[name]);
+        else if (commands[name]) print(name + ' — no manual entry. Some things are better discovered.', 'is-dim');
+        else print('No manual entry for ' + args[0], 'is-err');
+      },
+      tree: function () {
+        var groups = [
+          ['home', ['about', 'works', 'experience', 'awards']],
+          ['writing', ['journal', 'research', 'journey', 'memories', 'now']],
+          ['tools', ['tools', 'tests', 'resources', 'navigation']],
+          ['interview', ['interview', 'oj']],
+          ['fun', ['playground', 'game', 'dog', 'hogwarts']]
+        ];
+        var lines = ['~'];
+        groups.forEach(function (g, gi) {
+          var lastG = gi === groups.length - 1;
+          lines.push((lastG ? '└── ' : '├── ') + g[0] + '/');
+          g[1].forEach(function (k, ki) {
+            lines.push((lastG ? '    ' : '│   ') + (ki === g[1].length - 1 ? '└── ' : '├── ') + pad(k, 12) + ROUTES[k]);
+          });
+        });
+        print(lines.join('\n'), 'is-accent');
+        print('cd <name> to go there', 'is-dim');
+      },
+      contact: function () {
+        printLink(LINKS.email, 'mailto:' + LINKS.email);
+        copyText(LINKS.email).then(function () { print('(copied to clipboard)', 'is-dim'); }, function () {});
+      },
+      cv: function () { openExternal('CV (PDF)', LINKS.cv); },
+      github: function () { openExternal('github.com/' + (SITE.github || 'yxwang1215'), LINKS.github); },
+      scholar: function () { openExternal('Google Scholar', LINKS.scholar); },
+      share: function () {
+        var url = window.location.href.replace(/#terminal$/, '');
+        copyText(url).then(function () { print('copied: ' + url, 'is-dim'); }, function () { print(url); });
+      },
+      theme: function (args) {
+        var name = (args[0] || '').toLowerCase();
+        if (!name) {
+          var cur = store(TERM_THEME_KEY) || 'default';
+          print(THEMES.map(function (t) { return (t === cur ? '* ' : '  ') + t; }).join('\n'));
+          print('usage: theme <name>', 'is-dim');
+          return;
+        }
+        if (THEMES.indexOf(name) < 0) { print('theme: unknown theme ' + args[0] + '  (try: ' + THEMES.join(' ') + ')', 'is-err'); return; }
+        store(TERM_THEME_KEY, name === 'default' ? null : name);
+        applyTheme(name);
+        print('theme → ' + name, 'is-accent');
+      },
+      matrix: function () { commands.theme(['matrix']); print('Wake up, Neo… (theme default to go back)', 'is-dim'); },
+      train: function (args) {
+        var total = Math.max(20, Math.min(1000, parseInt(args[0], 10) || 200));
+        var loss = 2.6 + Math.random() * 0.5;
+        var step = 0;
+        var nanAt = Math.random() < 0.15 ? Math.floor(total * (0.4 + Math.random() * 0.4)) : -1;
+        print('launching run yx-' + Math.random().toString(36).slice(2, 7) + ' on 8×A800 (imaginary)…', 'is-dim');
+        var row = print('');
+        function render() {
+          var w = 24, n = Math.round(w * step / total);
+          row.textContent = 'step ' + pad(step + '/' + total, 10) + '[' + repeat('█', n) + repeat('░', w - n) + ']  loss ' + (isNaN(loss) ? 'nan  ' : loss.toFixed(3));
+        }
+        function finish() {
+          if (isNaN(loss)) {
+            row.className = 'yx-term__row is-err';
+            print('loss went NaN at step ' + step + '. Have you tried lowering the learning rate?', 'is-err');
+            return;
+          }
+          var acc = (58 + Math.random() * 6).toFixed(1);
+          print('done. eval acc ' + acc + ' (+0.3 over baseline, p = 0.49). Run more seeds.', 'is-accent');
+        }
+        function tick() {
+          step = Math.min(total, step + Math.max(1, Math.round(total / 40)));
+          if (nanAt > 0 && step >= nanAt) loss = NaN;
+          else loss = Math.max(0.05, loss * (0.93 + Math.random() * 0.04) + (Math.random() - 0.5) * 0.04);
+          render();
+          if (isNaN(loss) || step >= total) { finish(); return false; }
+        }
+        render();
+        if (reduceMotion) { while (tick() !== false) {} return; }
+        startJob(110, tick);
+      },
+      sl: function () {
+        var frames = [
+          ['  /\\_/\\', ' ( o.o )_______', '  > ω <        )~', '   /\\ /\\  /\\ /\\'],
+          ['  /\\_/\\', ' ( o.o )_______', '  > ω <        )~', '   || ||  || ||']
+        ];
+        var width = cols();
+        var art = frames[0];
+        var artW = 18;
+        var block = print('', 'is-accent');
+        var x = width;
+        function draw(f) {
+          block.textContent = f.map(function (line) {
+            var padded = x >= 0 ? repeat(' ', x) + line : line.slice(-x);
+            return padded.slice(0, width);
+          }).join('\n');
+        }
+        if (reduceMotion) { x = 2; draw(art); return; }
+        startJob(45, function () {
+          x -= 1;
+          draw(frames[(x >> 1) & 1]);
+          if (x < -artW) { block.textContent = ''; print('汪！', 'is-accent'); return false; }
+        });
+      },
+      shibasay: function (args) {
+        var text = args.join(' ') || 'Woof.';
+        var max = 34, linesOut = [], cur = '', curW = 0;
+        for (var i = 0; i < text.length; i++) {
+          var ch = text[i], cw = textWidth(ch);
+          if (curW + cw > max) { linesOut.push(cur); cur = ''; curW = 0; if (ch === ' ') continue; }
+          cur += ch; curW += cw;
+        }
+        if (cur) linesOut.push(cur);
+        var w = 0;
+        linesOut.forEach(function (l) { w = Math.max(w, textWidth(l)); });
+        var box = [' ' + repeat('_', w + 2)];
+        linesOut.forEach(function (l, i2) {
+          var left = linesOut.length === 1 ? '<' : i2 === 0 ? '/' : i2 === linesOut.length - 1 ? '\\' : '|';
+          var right = linesOut.length === 1 ? '>' : i2 === 0 ? '\\' : i2 === linesOut.length - 1 ? '/' : '|';
+          box.push(left + ' ' + l + repeat(' ', w - textWidth(l)) + ' ' + right);
+        });
+        box.push(' ' + repeat('-', w + 2));
+        box.push('        \\   /\\_/\\', '         \\ ( o.o )', '            > ω <   ~');
+        print(box.join('\n'));
+      },
+      treat: function () {
+        pet.treat();
+        print('🍖 delivered. The shiba is very pleased.', 'is-dim');
+      },
+      uname: function (args) {
+        var os = detectOS();
+        print(args[0] === '-a' ? 'yxsh 0.2 ' + window.location.host + ' ' + os + ' ' + (navigator.language || '') + ' shiba-powered' : os);
+      },
+      uptime: function () {
+        var s = Math.floor((Date.now() - PAGE_START) / 1000);
+        print('up ' + Math.floor(s / 60) + ' min ' + (s % 60) + ' s on this tab, 1 shiba, load average: 0.42 0.42 0.42');
+      },
+      ping: function (args) {
+        var host = args[0] || 'shiba';
+        print('PING ' + host + ': 64 bytes, time=0.1 ms — pong. (The shiba fetched it.)');
+      },
+      ipconfig: function () { print('IPv4 Address . . . : 127.0.0.1\nThere is no place like 127.0.0.1.'); },
       clear: function () { out.innerHTML = ''; },
       exit: function () { close(); }
     };
-    commands.man = commands.help;
     commands['?'] = commands.help;
     commands.dir = commands.ls;
     commands.q = commands.exit;
     commands.quit = commands.exit;
+    commands.cls = commands.clear;
+    commands.type = commands.cat;
+    commands.ver = function () { print('yxsh 0.2 — running on ' + detectOS()); };
+    commands.ifconfig = commands.ipconfig;
+    commands.email = commands.contact;
+    commands.resume = commands.cv;
+    commands.cowsay = commands.shibasay;
 
     function find(query, openFirst) {
       if (!query) { print('usage: ' + (openFirst ? 'open' : 'search') + ' <query>', 'is-err'); return; }
@@ -381,20 +663,30 @@
       var text = raw.trim();
       print((cwd === '~' ? 'guest@yxwang:~$ ' : '') + text, 'is-echo');
       if (!text) return;
-      history.push(text);
+      stopJob();
+      if (history[history.length - 1] !== text) history.push(text);
       cursor = history.length;
-      var parts = text.split(/\s+/);
-      var name = parts[0].toLowerCase();
-      var fn = commands[name];
-      if (fn) fn(parts.slice(1));
-      else if (ROUTES[name]) commands.cd([name]);
-      else print('yxsh: command not found: ' + parts[0] + '   (type help)', 'is-err');
+      saveHistory();
+      text.split(/\s*(?:;|&&)\s*/).forEach(function (piece) {
+        if (!piece) return;
+        var parts = piece.split(/\s+/);
+        var name = parts[0].toLowerCase();
+        var fn = commands[name];
+        if (fn) fn(parts.slice(1));
+        else if (ROUTES[name]) commands.cd([name]);
+        else print('yxsh: command not found: ' + parts[0] + '   (type help)', 'is-err');
+      });
     }
 
     function complete() {
       var value = input.value;
       var parts = value.split(/\s+/);
-      var pool = parts.length > 1 ? Object.keys(ROUTES) : Object.keys(commands);
+      var head = parts[0].toLowerCase();
+      var pool = parts.length === 1 ? Object.keys(commands)
+        : head === 'man' ? Object.keys(MAN)
+        : head === 'theme' ? THEMES
+        : (head === 'cat' || head === 'type') ? CAT_FILES
+        : Object.keys(ROUTES);
       var last = parts[parts.length - 1].toLowerCase();
       var matches = pool.filter(function (k) { return k.indexOf(last) === 0; });
       if (matches.length === 1) { parts[parts.length - 1] = matches[0]; input.value = parts.join(' ') + ' '; }
@@ -406,8 +698,14 @@
       else if (e.key === 'ArrowUp') { e.preventDefault(); if (cursor > 0) { cursor--; input.value = history[cursor]; } }
       else if (e.key === 'ArrowDown') { e.preventDefault(); if (cursor < history.length - 1) { cursor++; input.value = history[cursor]; } else { cursor = history.length; input.value = ''; } }
       else if (e.key === 'Tab') { e.preventDefault(); complete(); }
-      else if (e.key === 'Escape' || (e.key === '`' && !input.value)) { e.preventDefault(); close(); }
-      else if (e.key === 'l' && e.ctrlKey) { e.preventDefault(); commands.clear(); }
+      else if (e.key === 'Escape') { e.preventDefault(); if (!stopJob('^C')) close(); }
+      else if (isBacktick(e) && !input.value) { e.preventDefault(); close(); }
+      else if ((e.key === 'l' || e.key === 'L') && e.ctrlKey) { e.preventDefault(); commands.clear(); }
+      else if ((e.key === 'u' || e.key === 'U') && e.ctrlKey) { e.preventDefault(); input.value = ''; }
+      else if ((e.key === 'c' || e.key === 'C') && e.ctrlKey && !e.shiftKey && input.selectionStart === input.selectionEnd && !String(window.getSelection ? window.getSelection() : '')) {
+        e.preventDefault();
+        if (!stopJob('^C')) { print('guest@yxwang:~$ ' + input.value + '^C', 'is-echo'); input.value = ''; }
+      }
     });
     closeBtn.addEventListener('click', close);
     root.addEventListener('mousedown', function (e) { if (e.target === root) close(); });
@@ -418,7 +716,7 @@
       doc.documentElement.classList.add('yx-overlay-open');
       if (!booted) {
         booted = true;
-        print('yxsh 0.1 — type `help` to look around, Tab to complete, Esc to leave.', 'is-dim');
+        print('yxsh 0.2 — type `help` to look around, Tab to complete, Esc to leave.', 'is-dim');
       }
       setTimeout(function () { input.focus(); }, 0);
     }
@@ -590,6 +888,13 @@
         var onHome = doc.body.classList.contains('home-profile') || window.location.pathname === '/';
         if (onHome && store(PET_OFF_KEY) !== '1') create();
       },
+      treat: function () {
+        show();
+        if (state.sleeping) wake();
+        say('🍖 谢谢！尾巴已经摇到 120 Hz 了。');
+        root.classList.remove('is-happy'); void root.offsetWidth; root.classList.add('is-happy');
+        clearTimeout(state.happyTimer); state.happyTimer = setTimeout(function () { root.classList.remove('is-happy'); }, 1400);
+      },
       toggle: function () {
         if (root && !root.hidden) { hide(true); return false; }
         show();
@@ -621,7 +926,7 @@
       return;
     }
     if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === '`' || e.key === '·') {
+    if (isBacktick(e)) {
       e.preventDefault();
       if (terminal && terminal.isOpen()) terminal.close(); else openTerminal();
     } else if (e.key === '/' && !(terminal && terminal.isOpen())) {
