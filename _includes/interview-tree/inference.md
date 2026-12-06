@@ -15,6 +15,7 @@
     - PagedAttention：block、块表、按需分配、写时复制
     - 前缀缓存：哈希块（vLLM APC）、基数树（SGLang RadixAttention）、LRU 淘汰
   - 结构性压缩：MQA/GQA/MLA、跨层共享 KV（CLA）、滑动窗口层
+    - 2026：混合 / 稀疏注意力下多种 cache 共存（递归状态、滑窗、压缩 KV、indexer cache）
   - KV 量化：FP8、INT8、INT4/2-bit（KIVI：K per-channel、V per-token）
   - KV 淘汰与选择
     - 查询无关：StreamingLLM（attention sink + 窗口）、H2O（累积注意力）、TOVA
@@ -22,6 +23,7 @@
     - 动态稀疏读取：Quest（按页选择）、NSA、MoBA、DeepSeek 稀疏注意力类
     - 风险：多轮/后续问题需要被丢弃的信息
   - 卸载与分层存储：GPU → CPU → SSD → 远端（Mooncake、LMCache）
+    - 2026：Mooncake Store / LMCache 分布式 KV 池，服务多轮与 Agent 的长前缀复用
 - **批处理与调度**
   - 静态批处理 → 动态批处理 → continuous batching（iteration-level）
   - chunked prefill：长 prompt 切块与 decode 混合
@@ -33,11 +35,13 @@
   - PD 分离：动机（干扰、并行度需求不同）、KV 传输（按层流水、RDMA）
   - 代表系统：DistServe、Splitwise、Mooncake（KVCache 为中心）
   - Attention-FFN 分离（MoE 推理中的 AF 分离）
+    - MegaScale-Infer：注意力 DP、专家 EP，乒乓流水，可异构部署
   - 调度：prefill/decode 实例比例、负载感知路由、前缀感知路由
 - **并行推理**
   - TP：降低单请求延迟，通信 all-reduce
   - PP：扩展显存、吞吐，延迟不降
   - EP：MoE 推理（大 EP + 大 batch，DeepSeek 推理部署方式）
+    - 2026：大 EP + PD 分离成为大 MoE 标准部署（DeepEP、EPLB、双 micro-batch 重叠）
   - DP attention + EP MoE 的组合
   - 序列并行处理超长 prefill
 - **量化**
@@ -56,6 +60,7 @@
     - draft 来源：小模型、Medusa 头、EAGLE（特征级）、MTP 模块、n-gram/检索（Prompt Lookup、REST）、自投机（层跳过）
     - 树形验证（tree attention）
     - 失效场景：大 batch、低接受率、高温度
+    - 2026：EAGLE-3（训练时测试、多层特征融合）；MTP 头直接作 draft
   - 并行解码：Lookahead decoding（Jacobi 迭代）
   - 提前退出（early exit）
 - **注意力与 Kernel**
@@ -82,4 +87,5 @@
   - 负载均衡与路由、自动扩缩容、冷启动（权重加载）
   - 多模型路由与降级、限流
   - 监控：TTFT/TPOT 分位数、KV 利用率、抢占率、错误率
+    - 2026：Agent 负载——会话亲和路由、工具调用期间的 KV 保留与换出、批不变推理
   - 成本：每百万 token 成本估算

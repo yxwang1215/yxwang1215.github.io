@@ -4,6 +4,7 @@
     - 代码（GitHub、Stack 系列）、数学（arXiv、数学网页、教材）
     - 书籍、百科、论文、问答社区、多语言语料
     - 合成数据：改写、教科书式生成、问答对、推理链
+    - 造数据经验：WARC 重抽取、模型过滤胜过规则、过滤太狠不适合长训练（Nemotron-CC）、改写式合成提高 token 效用
   - 抽取与预处理
     - HTML 正文抽取（trafilatura、resiliparse），保留代码块与公式
     - 编码统一、Unicode 规范化、去除模板文本
@@ -27,6 +28,7 @@
     - 自动方法：DoReMi（group DRO）、RegMix（回归拟合）、Data Mixing Laws
     - 重复与 epoch：高质量数据重复次数的上限（约 4 epoch 以内收益接近新数据）
     - 分阶段配比：前期多样、后期高质量（退火）
+    - 用退火实验评估一份数据的价值（Llama 3 做法）
   - Token 级处理
     - 文档打包（packing）与文档内注意力 mask
     - 序列长度设置与长文档切分
@@ -44,6 +46,7 @@
     - AdamW：β1=0.9、β2=0.95（大模型常用）、ε、权重衰减 0.1
     - Adam 显存：m、v 各 4 字节/参数
     - 其他：Adafactor（省显存）、Lion、Sophia、Muon（矩阵正交化更新）、Shampoo/SOAP
+    - 2026：Muon / MuonClip（QK-Clip）在 1T 参数 MoE 上无 spike 预训练
   - 学习率调度
     - warmup（线性）
     - cosine 衰减到峰值的 10%
@@ -66,12 +69,14 @@
     - 去 bias、embedding 缩放/LayerNorm
     - BF16 + 关键算子 FP32
     - 回滚 checkpoint + 跳过数据批次
+    - 2026：QK-Clip（MLA 无法用 QK-Norm 时按头缩放 `W_q`、`W_k`）；mHC 双随机约束的宽残差流
   - 监控：loss、grad norm、update/param 比、各层激活统计、attention 熵
 - **MoE**
   - 结构
     - router（线性层 + softmax/sigmoid）、top-k 选择、门控加权
     - 粗粒度（Switch top-1、Mixtral top-2）vs 细粒度（DeepSeekMoE：更多更小的专家）
     - 共享专家；MoE 层放置位置（每层/隔层）；首层稠密
+    - 2026：更高稀疏度（Qwen3-Next 512 专家、激活 10 + 1 共享）、前几层 hash 路由（DeepSeek-V4）
   - 负载均衡
     - 辅助损失（`α·E·Σ f_i·P_i`）、序列级辅助损失
     - 无辅助损失偏置更新（DeepSeek-V3）
@@ -102,6 +107,7 @@
     - Context Parallel：Ring Attention（KV 环形传递）、Ulysses（all-to-all 切头）
     - 激活重算与 offload；FlashAttention varlen + 文档 mask
     - 负载均衡：因果注意力下按 zigzag 切分序列
+    - 2026：混合线性注意力（3:1）与稀疏注意力（DSA、CSA/HCA）让 1M 上下文进入预训练配方
   - 评测
     - NIAH：只测字面检索，容易饱和
     - RULER：多针、多跳追踪、聚合、问答，给出“有效长度”

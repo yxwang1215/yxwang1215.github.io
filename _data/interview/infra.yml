@@ -325,3 +325,68 @@ topics:
           - **colocate**（verl 默认、OpenRLHF 混合引擎）：同一组 GPU 依次执行生成和训练。优点是 GPU 不空闲、无跨机权重传输；缺点是阶段切换需要卸载/重载显存（权重、优化器状态、KV cache），并且生成和训练只能使用同一种并行配置规模，无法独立扩缩。
           - **分离**：生成集群与训练集群独立。优点是两边可以独立选择并行度和硬件、可以流水线化/异步化；缺点是需要跨机权重同步，同步 RL 下一方工作时另一方空闲，资源利用率依赖异步程度。
           当前趋势：大规模 Agentic RL 更多采用分离 + 异步，以应对长时间、多轮交互的 rollout。
+  - id: trends26
+    title: 2026 新进展
+    points:
+      - "**Blackwell 与机柜级 NVLink**：GB200 NVL72 把 72 张 GPU 放进一个 NVLink 域，原来只能在 8 卡机内做的 TP / EP 可以扩到整柜，MoE 的 all-to-all 大部分走 NVLink 而不是 IB。"
+      - "**微缩放（microscaling）低精度格式**：MXFP8 / MXFP4 每 32 个元素共享一个 E8M0（2 的幂）缩放；NVFP4 每 16 个元素共享一个 E4M3 缩放并加张量级缩放，精度更好。FP8 训练已普及，NVFP4 预训练在 12B / 10T token 上接近 FP8。"
+      - "**Muon 的分布式实现**：Newton–Schulz 正交化需要完整的二维矩阵，而 ZeRO / FSDP 把参数按行或扁平切分；Moonshot 的做法是在 DP 组内先 gather 出完整梯度矩阵再计算，只保留本 rank 需要的切片，额外通信与计算可控。"
+      - "**RL 训练系统转向异步与分离**：生成集群和训练集群分开，rollout 不等训练完成就继续生成（AReaL 等全异步系统），用陈旧度上限和修正后的 PPO 目标保证正确性；可中断 rollout、权重热更新、长尾样本流式进入训练是标配。"
+      - "**确定性与训推一致**：推理结果不确定的主因是 kernel 的归约顺序随 batch 大小变化（缺乏批不变性），不是“并行原子加”。批不变的 RMSNorm、矩阵乘、注意力 kernel 能让推理在任意 batch 下逐比特一致，对 on-policy RL 很重要。"
+      - "**长上下文训练的新算子**：线性注意力 / DeltaNet 用分块（chunkwise）并行算法训练，需要专门的 Triton kernel（如 flash-linear-attention）；稀疏注意力需要配套的 indexer 与 top-k 选择 kernel，上下文并行要按新结构重新设计。"
+    papers:
+      - title: "Pretraining Large Language Models with NVFP4"
+        url: https://arxiv.org/abs/2509.25149
+        date: "2025-09"
+        org: NVIDIA
+        why: 4-bit 训练配方：随机 Hadamard 变换、二维量化、随机舍入、部分高精度层。
+      - title: "AReaL: A Large-Scale Asynchronous Reinforcement Learning System for Language Reasoning"
+        url: https://arxiv.org/abs/2505.24298
+        date: "2025-05"
+        org: 清华 / 蚂蚁
+        why: 全异步 RL：生成与训练解耦、陈旧度控制、可中断 rollout，NeurIPS 2025。
+      - title: "Defeating Nondeterminism in LLM Inference（Thinking Machines Lab）"
+        url: https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/
+        date: "2025-09"
+        org: Thinking Machines Lab
+        why: 指出推理不确定性的根源是缺乏批不变性，并给出批不变 kernel。
+      - title: "Muon is Scalable for LLM Training"
+        url: https://arxiv.org/abs/2502.16982
+        date: "2025-02"
+        org: Moonshot AI
+        why: Muon 的大规模训练修改与基于 ZeRO-1 的分布式实现。
+      - title: "DeepEP：MoE 专家并行通信库"
+        url: https://github.com/deepseek-ai/DeepEP
+        date: "2025-02"
+        org: DeepSeek
+        why: 高吞吐 / 低延迟两套 all-to-all kernel，NVLink 与 RDMA 混合转发。
+    questions:
+      - q: NVFP4 和 MXFP4 有什么区别？为什么 4-bit 训练要用 Hadamard 变换？
+        level: 深挖
+        a: |
+          - **共同点**：元素都是 FP4（E2M1），按小块共享缩放因子（微缩放），比整张量一个缩放能更好地适应局部数值范围。
+          - **MXFP4**（OCP 标准）：每 32 个元素一个 **E8M0** 缩放，即只能是 2 的幂，缩放本身有最高约 2 倍的量化误差。
+          - **NVFP4**：每 16 个元素一个 **E4M3** 缩放（有尾数，更精细），外加一个张量级 FP32 缩放来扩大范围。块更小、缩放更准，精度明显好于 MXFP4。
+          - **Hadamard 变换**：激活和梯度里少数离群值会把整块的缩放拉大，其余元素被量化成 0。乘一个正交的（随机）Hadamard 矩阵相当于把离群值的能量分散到所有维度，块内分布接近高斯，量化误差下降；因为正交，矩阵乘结果在数学上不变（`(XH)(Hᵀ W) = XW`）。
+      - q: GB200 NVL72 这类机柜级 NVLink 对并行策略有什么影响？
+        level: 进阶
+        a: |
+          - **TP / EP 可以更大**：以前 TP 基本不超过 8（机内），跨机 TP 被 IB 带宽拖垮；NVL72 内 72 卡全互联，TP 或 EP 可以在 72 卡范围内做，all-to-all 不必走 IB。
+          - **MoE 受益最大**：大 EP 让每卡放更少的专家，显存压力下降、可以用更大的 batch；DeepEP 这类 kernel 也针对 NVLink 域重新调优。
+          - **PP 可以更少**：单个 NVLink 域能放下更大的模型分片，流水线级数和 bubble 可以减少。
+          - **新的约束**：NVLink 域之间仍是 IB，数据并行和跨柜通信要按柜为单位做拓扑感知；故障域也变大，一张卡出问题可能影响整柜，需要更细的容错策略。
+      - q: 全异步 RL 系统如何保证训练的正确性？
+        level: 深挖
+        a: |
+          - **问题**：异步时，用于训练的样本是由旧版本策略生成的，标准 PPO 假设行为策略等于参考的旧策略，直接用会引入偏差、训练不稳。
+          - **陈旧度上限**：限制样本生成时的策略版本与当前训练版本之差不超过 η 个版本，超过的样本丢弃或降权；η=0 退化为同步。
+          - **解耦 PPO 目标**：把“行为策略”（实际生成样本的版本）和“近端策略”（用于裁剪的参考版本）分开，用行为策略做重要性采样修正，用近端策略做信任域裁剪（AReaL 的做法）。
+          - **可中断 rollout**：权重更新时中断正在生成的序列，丢弃旧 KV cache，用新权重继续生成，同一序列中混有不同版本的 token，需要记录每个 token 的生成版本或 logprob。
+          - **训推一致**：记录推理引擎给出的 logprob，用截断重要性采样修正与训练框架 logprob 的差异。
+      - q: 为什么同样的输入、温度为 0，推理服务每次结果可能不同？对 RL 有什么影响？
+        level: 进阶
+        a: |
+          - **常见误解**：认为是 GPU 并行时原子加的顺序不确定。实际上典型的前向计算里几乎没有原子加，单次运行是确定的。
+          - **真正原因**：服务端会把不同用户的请求动态拼成 batch，batch 大小变化时，矩阵乘、RMSNorm、注意力 kernel 会选择不同的切分和归约顺序，浮点加法不满足结合律，结果在末位上不同，经过多层放大后导致不同的 token。即 kernel 缺乏**批不变性**。
+          - **解决**：使用批不变 kernel（固定归约顺序与切分策略，不随 batch 改变），代价是一定的性能损失。
+          - **对 RL 的影响**：推理引擎生成样本时的 logprob 与训练框架重算的 logprob 不一致，“on-policy”实际上变成 off-policy，会导致训练不稳定甚至崩溃。解决方法是批不变 / 确定性 kernel 让两边一致，或用截断重要性采样修正差异。

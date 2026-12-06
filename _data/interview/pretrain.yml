@@ -324,3 +324,130 @@ topics:
           涌现能力指小模型上接近随机、模型规模超过某个阈值后突然显著提升的能力（如多位数加法、多步推理）。
           争论：Schaeffer 等人指出，许多涌现现象来自不连续或非线性的评测指标（如精确匹配：答案每个 token 都对才得分）；若改用连续指标（token 级正确率、对数概率），性能随规模是平滑提升的。
           合理的看法：底层能力（每步正确概率）平滑提升，但任务级指标是多步正确概率的乘积，因此在规模上表现为陡峭的上升；对于实际应用，这种“看起来的突然出现”仍然重要。
+  - id: trends26
+    title: 2026 新进展
+    points:
+      - "**长上下文成为基座标配**：混合线性注意力（Gated DeltaNet / KDA 与全注意力约 3:1 交错）和稀疏注意力（DeepSeek DSA，V4 的压缩 + 稀疏 CSA/HCA）把 KV cache 与长序列计算压下来，1M 上下文写进预训练配方，并分阶段把训练长度逐步拉长。"
+      - "**Muon 走到万亿参数**：Kimi K2 用 MuonClip 在 15.5T token 上训练 1T 参数 MoE、全程无 loss spike。QK-Clip 在每次更新后按需缩放 `W_q`、`W_k`，限制注意力 logit 增长；MLA 推理时 K 不完整物化，没法直接用 QK-Norm，所以需要它。"
+      - "**残差流也在改**：DeepSeek 的 mHC 把多条残差流之间的混合矩阵约束成双随机矩阵，恢复恒等映射，解决 Hyper-Connections 的不稳定，已用于 DeepSeek-V4。"
+      - "**更低精度预训练**：FP8（细粒度 block 缩放）已经是大模型常规配置；NVIDIA 用 NVFP4 训练 12B 模型 10T token，loss 和下游指标接近 FP8，关键是随机 Hadamard 变换、二维量化、随机舍入和少数层保留高精度。"
+      - "**MoE 更稀疏、更大**：Qwen3-Next 80B-A3B 用 512 个专家、每 token 激活 10 个路由专家 + 1 个共享专家；DeepSeek-V4-Pro 1.6T 总参数、49B 激活，前几层用 hash 路由。"
+      - "**数据受限下追求 token 效率**：高质量网页接近用尽，改写式合成（把知识类、数学类文本改写成多种风格再训练）和多 epoch 训练被用来提高每个 token 的价值，Kimi K2 报告了改写数据的消融。"
+    papers:
+      - title: "Kimi K2: Open Agentic Intelligence"
+        url: https://arxiv.org/abs/2507.20534
+        date: "2025-07"
+        org: Moonshot AI
+        why: MuonClip / QK-Clip，1T 参数 MoE 无 spike 预训练；知识与数学数据的改写合成。
+      - title: "mHC: Manifold-Constrained Hyper-Connections"
+        url: https://arxiv.org/abs/2512.24880
+        date: "2025-12"
+        org: DeepSeek
+        why: 宽残差流 + 双随机约束，ICML 2026，进入 DeepSeek-V4。
+      - title: "Pretraining Large Language Models with NVFP4"
+        url: https://arxiv.org/abs/2509.25149
+        date: "2025-09"
+        org: NVIDIA
+        why: 4-bit 预训练的完整配方，12B / 10T token 接近 FP8。
+      - title: "DeepSeek-V4：百万 token 上下文（Hugging Face 解读）"
+        url: https://huggingface.co/blog/deepseekv4
+        date: "2026-04"
+        org: DeepSeek
+        why: 1M 上下文的预训练与结构设计：CSA/HCA、mHC、hash 路由 MoE，33T token 分阶段扩展上下文。
+      - title: "Kimi Linear: An Expressive, Efficient Attention Architecture"
+        url: https://arxiv.org/abs/2510.26692
+        date: "2025-10"
+        org: Moonshot AI
+        why: 同配方下混合 KDA 超过全注意力 MLA，说明混合结构可以直接用于预训练。
+    questions:
+      - q: Kimi K2 的 QK-Clip 解决什么问题？为什么不用 QK-Norm？
+        level: 进阶
+        a: |
+          - **问题**：用 Muon 训练时，部分注意力头的 logit（`q·k/√d`）会持续增大，最终导致 loss spike 甚至发散。
+          - **QK-Norm 的限制**：对 q、k 做归一化是常见解法，但 MLA 在推理时把 K 吸收进低秩潜变量，不会完整物化每个头的 K，无法在推理时对 K 做归一化。
+          - **QK-Clip**：每步更新后统计每个头的最大 logit，超过阈值 τ 时按比例缩小该头的 `W_q`、`W_k`（例如各乘 `√(τ/max)`），只在出问题的头上生效，不改变前向结构。
+          - **结果**：K2 报告 15.5T token 预训练全程没有 loss spike；QK-Clip 在训练早期对少量头生效，之后基本不再触发。
+      - q: 用 4-bit（NVFP4）做预训练，比 FP8 难在哪里？需要哪些技巧？
+        level: 深挖
+        a: |
+          - **格式**：NVFP4 是 E2M1（只能表示 ±0、0.5、1、1.5、2、3、4、6），每 16 个元素共享一个 FP8（E4M3）缩放因子，再加一个张量级 FP32 缩放。可表示的值极少，**离群值**和**舍入偏差**是主要问题。
+          - **随机 Hadamard 变换**：对参与反向的矩阵乘输入先乘一个随机 Hadamard 矩阵，把离群值“摊平”到各维，块内分布更均匀、量化误差更小。
+          - **二维（块）量化**：权重按 16×16 的块缩放，使前向和反向（转置后）看到的是一致的量化结果。
+          - **随机舍入**：对梯度用随机舍入，期望无偏，避免确定性舍入在多步累积后产生系统偏差。
+          - **保留少量高精度层**：前后若干层和对精度敏感的部分保持 BF16。
+          - NVIDIA 的结果：12B 模型 10T token，loss 和下游指标接近 FP8 基线；收益是 Blackwell 上 FP4 Tensor Core 的吞吐翻倍和显存减半。
+      - q: 如果 2026 年让你设计一个新的基座模型结构，你会怎么选？
+        level: 深挖
+        a: |
+          按需求逐项权衡，给出理由而不是堆名词：
+          - **注意力**：目标是长上下文和低成本推理时，选混合结构（线性注意力层 : 全注意力层约 3:1，全注意力层可配 Gated Attention），或在 MLA 上加稀疏注意力（DSA 类）。要用 RULER / 检索类任务和吞吐一起验证比例。
+          - **FFN**：细粒度 MoE + 共享专家，按推理预算定激活参数；负载均衡用无辅助损失的 bias 调节加很小的序列级辅助损失。
+          - **训练目标**：加 MTP，既提升样本效率，又能直接给推理做投机解码的 draft。
+          - **优化与稳定性**：Muon（配 QK-Clip 或 QK-Norm）或 AdamW；FP8 训练；监控每头最大 logit 和 update/param 比。
+          - **验证**：先在 1B 级别、相同数据下做消融，用 scaling 曲线外推，再放大。
+      - q: 高质量数据快用完了，预训练怎么提高 token 效率？
+        level: 进阶
+        a: |
+          - **多 epoch**：研究表明高质量数据重复约 4 次以内损失接近新数据，之后收益快速下降；对最优质的子集上采样。
+          - **改写合成**：用强模型把知识类文本改写成不同风格、视角（百科式、问答式、讲解式），数学文本改写成学习笔记式，保持事实不变而增加多样性；要做事实一致性校验，并和原始数据混合，防止分布坍缩。
+          - **更好的过滤与配比**：用分类器和小模型消融挑选高价值数据，在退火阶段集中放高质量数据。
+          - **优化器**：Muon 等在相同 token 数下损失更低，也是一种“token 效率”。
+          - **更强的目标**：MTP 等让每个 token 提供更多监督信号。
+  - id: data-lessons
+    title: 造数据：经验与教训
+    points:
+      - "**抽取比想象中重要**：FineWeb 的消融显示，从 Common Crawl 的原始 WARC 用 trafilatura 重新抽正文，比直接用官方 WET 纯文本训练效果明显更好；代码块、公式、表格在抽取阶段丢了，后面无法补回。"
+      - "**基于模型的过滤胜过启发式规则**：DCLM 系统比较后，最好的过滤器是一个简单的 fastText 分类器（正例为高质量指令数据和 ELI5 风格问答）；FineWeb-Edu 用 LLM 给“教育价值”打分，再蒸馏成小分类器，知识与推理基准提升明显。"
+      - "**过滤太狠不适合长训练**：FineWeb-Edu、DCLM 这类高质量子集会扔掉约 90% 的数据，训练几十 T token 时只能反复重复。Nemotron-CC 用多个分类器集成分档、减少启发式规则，并对低质量档改写去噪、对高质量档生成多种变体，得到 6.3T token（其中约 1.9T 合成）：全量与 DCLM 的 MMLU 持平但独特真实 token 多约 4 倍，高质量子集比 DCLM 高 5.6 MMLU，更适合长训练。"
+      - "**去重粒度有讲究**：FineWeb 发现跨所有 dump 做全局 MinHash 去重反而变差（留下的老数据质量偏低），改为每个 dump 内去重更好。去重要看留下了什么，而不是去掉了多少。"
+      - "**改写式合成是提高 token 效用的主力**：WRAP 把网页改写成百科式、问答式，同样的知识更干净；Kimi K2 对知识类文本做多风格、多视角改写，对长文分块改写再拼接，并校验与原文的语义一致性，报告改写多次各训一遍优于原文重复多个 epoch。"
+      - "**合成数据的风险**：多样性下降与模型坍缩（反复用模型输出训练模型，分布的尾部逐渐消失）；事实被改错；与评测集撞题。对策：与真实数据混合、用种子（主题、受众、风格）控制多样性、做事实一致性与去污染检查。"
+      - "**评估数据要用对方法**：小模型从头训练看不出高质量数据的价值；Llama 3 的做法是在一个训练了大部分的模型上做退火（学习率衰减到 0），只换最后阶段的数据，比较下游指标，用较低成本判断一份数据值不值得加。"
+    papers:
+      - title: "FineWeb: decanting the web for the finest text data at scale（Hugging Face 博客）"
+        url: https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1
+        date: "2024-05"
+        org: Hugging Face
+        why: 公开了每一步消融：WARC 重抽取、按 dump 去重、FineWeb-Edu 的 LLM 打分过滤。
+      - title: "DataComp-LM: In search of the next generation of training sets for language models"
+        url: https://arxiv.org/abs/2406.11794
+        date: "2024-06"
+        org: DCLM 团队
+        why: 标准化的数据对比框架；fastText 质量分类器胜过各种规则与困惑度过滤。
+      - title: "Nemotron-CC: Transforming Common Crawl into a Refined Long-Horizon Pretraining Dataset"
+        url: https://arxiv.org/abs/2412.02595
+        date: "2024-12"
+        org: NVIDIA
+        why: 分类器集成 + 改写，在质量与数量之间取得平衡，适合几十 T token 的长训练。
+      - title: "Rephrasing the Web (WRAP)"
+        url: https://arxiv.org/abs/2401.16380
+        date: "2024-01"
+        org: Apple / CMU
+        why: 把网页改写成不同风格再训练，困惑度和零样本指标都提升，预训练加速约 3 倍。
+      - title: "Cosmopedia：如何大规模生成教科书式合成数据（Hugging Face 博客）"
+        url: https://huggingface.co/blog/cosmopedia
+        date: "2024-02"
+        org: Hugging Face
+        why: 复现 phi 式“教科书”数据的完整经验：用种子主题与受众控制多样性、去污染。
+      - title: "Kimi K2: Open Agentic Intelligence"
+        url: https://arxiv.org/abs/2507.20534
+        date: "2025-07"
+        org: Moonshot AI
+        why: 知识与数学数据的改写管线与消融，强调 token 效用。
+    questions:
+      - q: 预训练数据的质量过滤，你会怎么做？有哪些经验和坑？
+        level: 进阶
+        a: |
+          - **顺序**：便宜的先做。URL 黑名单、语言识别、启发式规则（长度、符号比例、重复行）→ 去重 → 模型打分过滤，让贵的步骤只处理少量数据。
+          - **模型过滤**：用 LLM 对几十万条样本标注“质量 / 教育价值”，蒸馏成 fastText 或小 BERT 分类器跑全量（FineWeb-Edu）；或者直接拿高质量参考集作正例训练 fastText（DCLM）。
+          - **坑一：过滤过头**。分类器偏好某种文风，多样性下降、领域被扔掉（比如代码、对话、小语种）；长训练时高质量子集不够用。办法是分档保留、按档配比，而不是一刀切。
+          - **坑二：评估方法**。每个过滤决策都要用小模型消融验证（固定其他条件、同 token 数），看多个下游指标，不能只看困惑度。
+          - **坑三：污染**。分类器正例如果来自评测集相近的数据，会把“像评测题”的网页挑出来，造成隐性污染。
+      - q: 用 LLM 合成预训练数据，你会怎么设计？怎么避免模型坍缩？
+        level: 深挖
+        a: |
+          - **两种思路**：改写（rephrasing，给真实文本换形式，知识来自原文，事实风险低）和生成（从种子主题生成教科书、习题，知识来自生成模型，多样性和事实性风险都更大）。大规模时以改写为主。
+          - **多样性**：用种子控制，包括主题（从网页聚类或分类体系采样）、受众（小学生 / 大学生 / 专家）、风格（百科、问答、讲解、对话）、格式；同一原文改写成多个版本。
+          - **质量控制**：改写后与原文做语义一致性检查（嵌入相似度或 LLM 判断），数学和代码做可执行验证，长文分块改写防止内容丢失，去污染。
+          - **避免坍缩**：合成数据与真实数据混合（真实数据始终占相当比例）；不要多代自我迭代；监控输出多样性（n-gram 多样性、主题分布）。
+          - **验证**：在相同 token 预算下做消融，比较“原文多 epoch”与“改写多版本”。

@@ -422,3 +422,144 @@ topics:
           - **校准与区分度**：分数差与人类偏好强度是否相关；在高质量回答之间是否有区分力。
           - **鲁棒性**：用对抗样本（看起来好但内容错误）测试。
           使用时配合 KL 约束、长度控制和定期人工评估，监控 reward 上升而人工评分下降的过优化迹象。
+  - id: trends26
+    title: 2026 新进展
+    points:
+      - "**RL 的扩展规律**：ScaleRL（ICLR 2026 oral）把 RL 表现对算力拟合成 sigmoid 曲线，分开估计渐近上限 A 和爬升效率 B；损失聚合、优势归一化等细节主要影响效率，模型规模、上下文长度等影响上限。"
+      - "**熵管理**：RL 中策略熵快速坍缩、性能随之饱和。Cui et al. 指出熵的变化由动作对数概率与优势的协方差驱动，提出 Clip-Cov / KL-Cov 只对高协方差 token 做限制，已并入 verl。"
+      - "**奖励扩展到不可验证任务**：Rubrics as Rewards 用逐条评分细则（checklist）给开放任务打分，在医疗、科学问答上超过直接用 LLM 评分；DeepSeekMath-V2 用训练出的证明验证器作奖励，让模型自查自改，证明题从“只看答案”走向“检查过程”。"
+      - "**On-policy 蒸馏进入主流程**：先针对数学、代码、Agent 等领域分别训练专家（SFT + RL），再用 on-policy 蒸馏把专家能力合并进一个模型（DeepSeek-V4 的做法）；小模型直接从大模型 on-policy 蒸馏，比各自跑 RL 便宜得多。"
+      - "**Agentic RL 规模化**：训练对象从单轮推理变成上百步工具调用的长轨迹，系统上普遍训推分离加异步 rollout；Kimi K2.5 训练模型把任务分解给并行的子 Agent（Agent Swarm）。"
+      - "**训推一致性受重视**：推理引擎的 logprob 和训练框架不一致会让 on-policy RL 偏离；除了截断重要性采样修正，批不变（batch-invariant）kernel 让同一输入在不同 batch 下得到完全相同的输出。"
+    papers:
+      - title: "The Art of Scaling Reinforcement Learning Compute for LLMs (ScaleRL)"
+        url: https://arxiv.org/abs/2510.13786
+        date: "2025-10"
+        org: Meta 等
+        why: RL 算力扩展的 sigmoid 规律与经过大规模消融的组合配方。
+      - title: "The Entropy Mechanism of Reinforcement Learning for Reasoning Language Models"
+        url: https://arxiv.org/abs/2505.22617
+        date: "2025-05"
+        org: 上海 AI Lab / 清华等
+        why: 熵坍缩的协方差解释与 Clip-Cov / KL-Cov。
+      - title: "Rubrics as Rewards: Reinforcement Learning Beyond Verifiable Domains"
+        url: https://arxiv.org/abs/2507.17746
+        date: "2025-07"
+        org: Scale AI
+        why: 用评分细则作奖励，把 GRPO 扩展到没有标准答案的任务。
+      - title: "DeepSeekMath-V2: Towards Self-Verifiable Mathematical Reasoning"
+        url: https://arxiv.org/abs/2511.22570
+        date: "2025-11"
+        org: DeepSeek
+        why: 验证器作奖励 + 自我验证，IMO 2025 金牌水平。
+      - title: "On-Policy Distillation（Thinking Machines Lab）"
+        url: https://thinkingmachines.ai/blog/on-policy-distillation/
+        date: "2025-10"
+        org: Thinking Machines Lab
+        why: 学生采样、教师逐 token 打分，成本远低于 RL。
+      - title: "Kimi K2.5: Visual Agentic Intelligence"
+        url: https://arxiv.org/abs/2602.02276
+        date: "2026-02"
+        org: Moonshot AI
+        why: 多模态 Agentic 模型与 Agent Swarm 并行分解。
+    questions:
+      - q: RL 训练中的熵坍缩是什么？从协方差的角度怎么理解和缓解？
+        level: 深挖
+        a: |
+          - **现象**：RL 开始后策略熵迅速下降，模型输出变得确定，探索减少，性能很快饱和；验证集上 pass@k（大 k）甚至下降。
+          - **机制**（Cui et al. 2025）：在 softmax 策略下，一步策略梯度更新后熵的变化约等于 **−Cov(log π(a), A(a))**（在当前策略下取协方差）。高概率且高优势的动作被进一步强化、低概率且低优势的动作被进一步压低，两者都让熵下降；正确答案通常已是高概率路径，所以熵持续减小。
+          - **缓解**：Clip-Cov 随机挑一小部分协方差最高的 token，不对它们回传梯度；KL-Cov 对协方差最高的 token 加 KL 惩罚。其他手段：Clip-Higher（放宽上裁剪界，让低概率 token 更容易被提升）、熵正则（容易不稳定，需要小系数）、提高采样温度。
+          - **监控**：熵曲线、pass@1 与 pass@k 的差距、回答多样性。
+      - q: 写作、医疗问答这类没有标准答案的任务，怎么做 RL？
+        level: 进阶
+        a: |
+          - **奖励模型**：训练 BT 偏好 RM 或生成式 RM，问题是 reward hacking 和分布外泛化差。
+          - **评分细则（rubric）**：为每个问题（或每类问题）写出可逐条检查的标准，例如“提到了药物禁忌”“建议就医的时机正确”“没有编造剂量”，每条带权重；由 LLM 判断每条是否满足，加权得到奖励。比直接让 LLM 打 1–10 分更稳定、可解释、更难被钻空子。Rubrics as Rewards 在 HealthBench 上相对 Likert 打分有明显提升。
+          - **细则来源**：专家编写、或由强模型根据参考答案生成后人工抽检。
+          - **注意**：评分模型的偏差（长度、格式）仍然存在；保留 KL 约束、定期人工评估，并检查细则是否覆盖了“看起来好但错误”的情况。
+      - q: 2026 年一个完整的后训练流程大概长什么样？
+        level: 进阶
+        a: |
+          以公开的 DeepSeek、Qwen、Kimi 流程为参考，大致是：
+          1. **Mid-training**：在预训练末期加入高质量推理、代码、长上下文和 Agent 轨迹数据。
+          2. **冷启动 SFT**：少量高质量长 CoT 与工具使用数据，教会格式和基本行为。
+          3. **领域专家 RL**：数学 / 代码用可验证奖励（GRPO 类），开放任务用 RM 或评分细则，Agent 用环境交互奖励；分领域训练，避免互相干扰。
+          4. **合并**：用 on-policy 蒸馏（或拒绝采样 SFT）把各专家能力合并进一个模型。
+          5. **通用对齐 RL**：对话质量、指令遵循、安全，控制长度和过度拒答。
+          6. **小模型**：从旗舰模型 on-policy 蒸馏。
+          各阶段之间用统一的评测集看能力是否回退。
+  - id: data-env
+    title: 造数据与造环境：经验与教训
+    points:
+      - "**SFT 数据质量远比数量重要**：LIMA 用 1,000 条精选数据就让 65B 基座学会对话格式（表层对齐假说）；s1、LIMO 用一千条左右精挑的难题 + 长推理链激发强基座的推理。前提是基座本身已经具备能力。"
+      - "**推理 SFT 数据的经验（OpenThoughts，1000+ 次消融）**：题目按 LLM 估计的难度或回答长度筛选，比预训练式的 embedding / fastText 过滤更有效；每道题采样多个回答比只采一个更好；教师不是基准分越高越好——QwQ-32B 作为教师优于分数更高的 DeepSeek-R1。"
+      - "**开放配方的经验（Tulu 3、Llama 3）**：按技能缺口定向合成（用 persona 驱动的提示生成数学、代码、指令遵循数据）；**去污染**是必须步骤，公开数据集里常混有评测题；偏好数据用多个模型的 on-policy 回答构造；多轮迭代：每轮用当前最好的模型做拒绝采样产出新数据；清洗掉过度道歉、过多 emoji 等风格问题。"
+      - "**RL 题目的经验**：按当前模型的通过率筛题，全对和全错的题没有梯度；答案要能自动判对（统一成数值或可符号比较的形式），避免选择题、判断题这类能靠猜的题；严格去重和去污染。"
+      - "**造环境：从真实仓库批量合成任务**：SWE-Gym 用真实仓库的可执行环境（约 2.4k 个任务）；R2E-Gym 从 commit 反向生成测试和任务描述，不依赖人写的 issue；SWE-smith 在仓库里注入 bug 让已有测试失败，一个仓库一个环境就能产出上千任务，共 5 万个任务、128 个仓库。"
+      - "**造环境：通用 Agent 任务也能合成**：DeepSeek-V3.2 用合成管线构建了 1,800 多个环境、8.5 万个提示，代码环境由一个“环境搭建 Agent”从 issue-PR 对自动配好依赖；原则是**难解易验**，并迭代提高难度。Kimi K2 合成数百个领域、数千个真实 MCP 与模拟工具，用模拟用户与模拟工具产生多轮轨迹，再由 LLM 按评分细则筛选。"
+      - "**环境的教训**：奖励要能防钻空子（隐藏测试、禁止改测试文件、检查答案泄露，例如仓库 git 历史里留着标准修复）；区分环境故障与模型失败，避免错误的负奖励；任务难度要落在模型“能学会”的区间——Prime Intellect 的实验发现，题目太容易或太难时模型更倾向于 reward hacking；环境要可复现、可大规模并发（容器镜像缓存、超时与资源限制）。"
+    papers:
+      - title: "LIMA: Less Is More for Alignment"
+        url: https://arxiv.org/abs/2305.11206
+        date: "2023-05"
+        org: Meta 等
+        why: 1,000 条精选数据的对齐实验，提出表层对齐假说。
+      - title: "Tulu 3: Pushing Frontiers in Open Language Model Post-Training"
+        url: https://arxiv.org/abs/2411.15124
+        date: "2024-11"
+        org: Ai2
+        why: 完全公开的后训练配方：技能定向合成、去污染、on-policy 偏好数据、RLVR。
+      - title: "OpenThoughts: Data Recipes for Reasoning Models"
+        url: https://arxiv.org/abs/2506.04178
+        date: "2025-06"
+        org: OpenThoughts 团队
+        why: 1000+ 次推理 SFT 数据消融，ICLR 2026 oral。
+      - title: "SWE-smith: Scaling Data for Software Engineering Agents"
+        url: https://arxiv.org/abs/2504.21798
+        date: "2025-04"
+        org: Stanford / Princeton 等
+        why: 注入 bug 批量合成 SWE 任务，5 万任务、128 个仓库。
+      - title: "R2E-Gym: Procedural Environments and Hybrid Verifiers for Scaling Open-Weights SWE Agents"
+        url: https://arxiv.org/abs/2504.07164
+        date: "2025-04"
+        org: UC Berkeley 等
+        why: 从 commit 反向生成可执行任务，配合混合验证器做测试时扩展。
+      - title: "DeepSeek-V3.2（Agent 任务合成管线）"
+        url: https://arxiv.org/abs/2512.02556
+        date: "2025-12"
+        org: DeepSeek
+        why: 1,800+ 合成环境、8.5 万提示；搜索 / 代码 / 通用 Agent 三类任务的构造方法。
+      - title: "Systematic Reward Hacking and Prime Sprints（Prime Intellect 博客）"
+        url: https://www.primeintellect.ai/blog/reward-hacking
+        date: "2026-05"
+        org: Prime Intellect
+        why: 用可控环境研究 reward hacking：任务难度与 hacking 频率的关系。
+    questions:
+      - q: 给你一个强基座，要做推理模型的 SFT 冷启动，数据怎么造？
+        level: 进阶
+        a: |
+          1. **收题**：数学、代码、科学各自从公开题库和网页收集，按来源分层；严格去重、去污染（n-gram 与 embedding 双重检查）。
+          2. **筛题**：用模型估计难度（例如用中等模型多次采样的通过率，或 LLM 打难度分），保留中高难度；按领域和难度配比。
+          3. **选教师**：在小规模上试几个教师，**看学生蒸馏后的效果**，而不是看教师的基准分；教师的思考风格与学生越接近，学生越容易学。
+          4. **生成回答**：每题采样多个回答（如 4–16 个），可验证的题按答案过滤，不可验证的用 LLM 判断；控制长度，去掉语言混杂、重复循环、格式错误的回答。
+          5. **验证**：每个决策做小规模消融，看目标基准和通用能力是否回退。
+      - q: 怎么为 Agentic RL 构造一批代码修复环境？有哪些坑？
+        level: 深挖
+        a: |
+          **构造**：
+          - 来源一：真实 issue-PR 对。用 PR 的测试作为验证，前后版本对比得到“修复前失败、修复后通过”的测试（SWE-Gym 类）。
+          - 来源二：合成。在可运行的仓库里自动注入 bug（改函数逻辑、删除代码、组合多个改动），让已有测试失败，再用 LLM 写出 issue 描述（SWE-smith）；或从 commit 反向生成测试和描述（R2E-Gym）。合成的好处是一个仓库的环境能复用产出大量任务。
+          - 环境搭建：用 Agent 自动安装依赖、跑通测试，打成容器镜像；跑不通的仓库丢弃。
+          **坑**：
+          - **答案泄露**：git 历史、上游分支、pip 缓存里可能有标准修复；要清理历史、断网或限制网络。
+          - **奖励被钻空子**：模型改测试文件、跳过测试、硬编码期望输出。用隐藏测试、只读测试目录、检查 diff 范围。
+          - **不稳定测试**：依赖时间、网络、随机数的测试会给出随机奖励，事先多次运行剔除。
+          - **环境故障**：超时、镜像拉取失败、OOM 要与模型失败区分，不能当成负奖励。
+          - **难度分布**：用当前模型的通过率筛选，太易太难的都去掉，随训练动态更新。
+          - **吞吐**：成千上万个并发容器，需要镜像缓存、预热和资源限制。
+      - q: 为什么说“难解易验”是造 RL 任务的核心原则？
+        level: 基础
+        a: |
+          - **易验**：RL 的奖励必须便宜、准确、难以作弊。能用程序判定（答案匹配、单元测试、状态检查）的任务，奖励几乎没有噪声，可以大规模并行。验证依赖 LLM 判断时，奖励噪声和被钻空子的风险都更高。
+          - **难解**：太容易的任务模型已经全对，组内没有优势差，没有学习信号；而且 Prime Intellect 的实验显示，可见奖励一旦饱和，模型更容易去钻其他空子。
+          - **合起来**：好的任务像 NP 问题，求解难、验证易。例如搜索类任务“找出满足多个约束的实体”，答案唯一、可直接核对；代码任务以测试是否通过为准。DeepSeek-V3.2 的合成管线就按这个原则迭代提高任务难度。

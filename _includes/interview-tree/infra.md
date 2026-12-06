@@ -2,6 +2,7 @@
   - GPU 结构：SM、Tensor Core、CUDA Core、warp（32 线程）、寄存器
   - 存储层次：寄存器 → 共享内存/L1（SRAM）→ L2 → HBM；带宽与容量差异
   - 关键参数：A100（312 TFLOPS BF16、2.0 TB/s）、H100 SXM（989 TFLOPS BF16 稠密、3.35 TB/s）
+    - 2026：Blackwell B200 / GB200 NVL72（72 卡 NVLink 域）、FP4 Tensor Core
   - 互联：NVLink/NVSwitch（机内，数百 GB/s 量级）、InfiniBand/RoCE（机间）、PCIe
   - Roofline 模型：算术强度、计算密集 vs 访存密集
   - 拓扑：rail-optimized 网络、胖树、NUMA 与 GPU-NIC 亲和
@@ -51,7 +52,9 @@
   - FP32 / TF32 / FP16 / BF16 / FP8（E4M3、E5M2）位宽与范围
   - AMP：autocast、GradScaler（FP16 动态 loss scaling）
   - 主权重 FP32、优化器状态精度、8-bit 优化器
+    - Muon 的分布式实现：Newton–Schulz 需要完整矩阵，ZeRO 分片下先在 DP 组内 gather
   - FP8 训练：缩放方式（per-tensor 延迟缩放、细粒度 block 缩放）、高精度累加、敏感算子保留高精度
+    - 2026：微缩放格式 MXFP8 / MXFP4 / NVFP4 与 4-bit 预训练（随机 Hadamard、随机舍入）
   - 低精度通信：梯度/参数量化传输
 - **集合通信**
   - 原语：broadcast、reduce、all-reduce、reduce-scatter、all-gather、all-to-all、send/recv
@@ -86,6 +89,7 @@
   - PyTorch 原生：FSDP2、DTensor、TorchTitan
   - 其他：nanotron、ColossalAI、veScale、MindSpeed（昇腾）
   - RL 框架中的训练后端（verl 的 FSDP/Megatron 后端）
+    - 2026：全异步 RL（AReaL 等）、训推权重同步、批不变 kernel 保证训推一致
 - **系统设计题**
   - 给定模型规模与卡数，设计并行方案并算显存
   - 万卡训练系统：网络、调度、容错、监控

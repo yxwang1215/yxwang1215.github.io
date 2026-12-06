@@ -308,3 +308,62 @@ topics:
           5. **看路由与实例状态**：是否有实例故障导致流量集中、负载均衡是否失衡。
           6. **看 chunked prefill 与 decode 的配比**：调度参数是否被修改。
           处理：扩容、限流、给超长请求单独的队列或实例、调整调度参数、修复 prompt 结构。
+  - id: trends26
+    title: 2026 新进展
+    points:
+      - "**大 EP + PD 分离成为大 MoE 的标准部署**：prefill 与 decode 分到不同实例，decode 侧用几十到上百卡的专家并行加 DP attention，配合 DeepEP、DeepGEMM 和专家负载均衡（EPLB）。SGLang 在 96 张 H100 上复现了 DeepSeek 官方的吞吐，之后推广到 Kimi K2（128 张 H200）和 Blackwell。"
+      - "**Attention-FFN 分离（AFD）**：MoE 的注意力和专家放到不同的 GPU 组，注意力用数据并行、专家用专家并行，micro-batch 在两组之间乒乓流水以隐藏通信，两边可以独立扩缩甚至用不同硬件（MegaScale-Infer）。"
+      - "**混合与稀疏注意力改变了 KV cache 的形态**：线性注意力层存固定大小的状态，滑窗层只存窗口，压缩 / 稀疏层存压缩后的 KV 与 indexer cache；推理引擎需要能同时管理多种 cache 的分配器（vLLM 的 hybrid KV cache manager）。DeepSeek-V4 在 vLLM 中 attention cache 用 FP8、indexer cache 用 FP4。"
+      - "**投机解码进入默认配置**：EAGLE-3 去掉特征预测约束、融合多层特征，配合“训练时测试”让 draft 随数据增加持续变好；带 MTP 层的模型（DeepSeek-V3/V4、Qwen3.5）直接用 MTP 头当 draft。"
+      - "**FP4 推理与 KV 分层存储**：Blackwell 上 NVFP4 权重 + FP8 KV 成为常见配置；KV cache 卸载到 CPU / SSD / 分布式存储池（Mooncake Store、LMCache），用于多轮对话和 Agent 的长前缀复用。"
+      - "**面向 Agent 的服务**：Agent 请求是“多轮、长前缀、频繁工具调用、单会话持续很久”。优化重点变成前缀缓存命中率、工具调用期间 KV 的保留与换出、会话亲和路由，以及确定性（批不变）推理。"
+    papers:
+      - title: "Deploying DeepSeek with PD Disaggregation and Large-Scale Expert Parallelism on 96 H100 GPUs（LMSYS）"
+        url: https://lmsys.org/blog/2025-05-05-large-scale-ep/
+        date: "2025-05"
+        org: SGLang 团队
+        why: 开源复现 DeepSeek 推理系统：PD 分离 + 大 EP + DeepEP / EPLB 的完整工程细节。
+      - title: "MegaScale-Infer: Serving Mixture-of-Experts at Scale with Disaggregated Expert Parallelism"
+        url: https://arxiv.org/abs/2504.02263
+        date: "2025-04"
+        org: 字节跳动
+        why: Attention-FFN 分离与乒乓流水，异构硬件部署 MoE。
+      - title: "EAGLE-3: Scaling up Inference Acceleration of Large Language Models via Training-Time Test"
+        url: https://arxiv.org/abs/2503.01840
+        date: "2025-03"
+        org: 北大 / 微软等
+        why: 直接预测 token、多层特征融合，draft 能随数据扩展，NeurIPS 2025。
+      - title: "DeepSeek V4 in vLLM: Efficient Long-context Attention"
+        url: https://vllm.ai/blog/2026-04-24-deepseek-v4
+        date: "2026-04"
+        org: vLLM
+        why: 压缩 + 稀疏注意力、多种 cache 共存时推理引擎如何管理显存与 kernel。
+      - title: "Mooncake: A KVCache-centric Disaggregated Architecture for LLM Serving"
+        url: https://arxiv.org/abs/2407.00079
+        date: "2024-07"
+        org: Moonshot AI / 清华
+        why: 以 KV cache 为中心的分离式架构，FAST 2025 最佳论文，其 KV 存储池已接入 vLLM、SGLang。
+    questions:
+      - q: 为什么大 MoE 模型要用“大 EP + PD 分离”部署？decode 侧怎么配置？
+        level: 进阶
+        a: |
+          - **MoE 的问题**：总参数大（几百 B 到上 T），但每个 token 只激活少数专家。小 EP 时每张卡要放很多专家，显存被权重占满，KV 空间和 batch 都上不去；每个专家分到的 token 少，GEMM 效率低。
+          - **大 EP**：把专家分散到几十上百张卡，每卡只放少数专家，省出显存给 KV cache、支撑更大的 batch，每个专家一次处理更多 token，算术强度上升。注意力部分用 DP（各卡处理不同请求），避免 MLA 这类结构在 TP 下重复存 KV。
+          - **PD 分离**：prefill 是计算密集、decode 是访存密集，最优的并行度、batch 和 kernel 都不同；混在一起时长 prefill 会打断 decode，拉高 TPOT。分开后各自配置，KV 通过 RDMA 从 prefill 实例传给 decode 实例。
+          - **关键组件**：DeepEP（低延迟 all-to-all）、专家负载均衡（冗余专家 + 动态放置，EPLB）、两个 micro-batch 交替执行以重叠通信和计算。
+      - q: 混合注意力（线性注意力 + 全注意力）模型给推理引擎带来了哪些新问题？
+        level: 深挖
+        a: |
+          - **多种 cache 共存**：全注意力层的 KV 随长度增长，线性注意力层只有固定大小的递归状态，滑窗层只保留窗口；分页分配器原本假设所有层的 block 形状一致，需要按类型分池或用统一的“页”抽象（vLLM 的 hybrid KV cache manager）。
+          - **前缀缓存更难**：KV 可以按 token 切块复用，但线性注意力的状态是“处理完整个前缀后的结果”，只能在特定位置做 checkpoint；命中的前缀必须正好落在保存过状态的位置。
+          - **投机解码回滚**：draft 被拒绝时，KV 只需丢弃末尾，而递归状态已被更新，需要保存每步状态或重算。
+          - **kernel**：prefill 用分块并行算法（chunkwise），decode 用逐步递推；两类 kernel 都要高效，且要与 CUDA Graph、连续批处理配合。
+          - 收益：长上下文下显存和解码成本大幅下降，同样显存能支持更多并发。
+      - q: Agent 场景的推理服务和普通聊天有什么不同？怎么优化？
+        level: 进阶
+        a: |
+          - **负载特征**：一个会话几十到上百轮，每轮都带着很长的历史（系统提示、工具定义、之前的工具输出），新增输入相对少；轮与轮之间有工具执行的空档（几秒到几分钟）。
+          - **前缀缓存是关键**：保证提示词前缀稳定（工具定义和系统提示放最前、不要在前面插入时间戳），并按会话做亲和路由，让同一会话落到持有其 KV 的实例。
+          - **工具调用期间的 KV**：保留在 GPU 会占显存，丢弃又要重新 prefill；分层存储（换到 CPU / SSD / 远端 KV 池）在下一轮回来时再加载。
+          - **长尾与超时**：限制最大步数和输出长度，避免单个会话长时间占用资源。
+          - **确定性**：评测和 RL rollout 需要可复现，可开启批不变推理模式。
