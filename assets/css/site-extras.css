@@ -269,6 +269,16 @@
 @media (prefers-reduced-motion: reduce) {
   .yx-pet__tail, .yx-pet__eyes, .yx-pet.is-walking .yx-pet__leg--a, .yx-pet.is-walking .yx-pet__leg--b, .yx-pet.is-sleeping .yx-pet__zzz { animation: none; }
 }
+/* Sticky offsets (variables set by site-extras.js) ---------------------- */
+/* The masthead is sticky at top:0; page sticky bars must start below it. */
+.masthead { z-index: 30; }
+body .iv-toolbar { top: var(--yx-masthead-h, 0px); }
+body .iv-nav {
+  top: calc(var(--yx-masthead-h, 0px) + var(--yx-subbar-h, 0px) + .8rem);
+  max-height: calc(100vh - var(--yx-masthead-h, 0px) - var(--yx-subbar-h, 0px) - 1.6rem);
+}
+body :is(.iv-dir, .iv-topic, .iv-tree-wrap) { scroll-margin-top: calc(var(--yx-masthead-h, 0px) + var(--yx-subbar-h, 0px) + 1rem); }
+
 /* Terminal themes (theme <name>) */
 .yx-term[data-theme="dracula"] .yx-term__panel { background: #282a36; color: #f8f8f2; }
 .yx-term[data-theme="dracula"] .yx-term__bar { background: #21222c; border-color: #191a21; }

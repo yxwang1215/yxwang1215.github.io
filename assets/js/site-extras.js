@@ -942,7 +942,37 @@
     if (trigger.getAttribute('data-yx-open') === 'terminal') openTerminal(); else openPalette();
   });
 
+  /* Sticky offsets: expose the sticky masthead's height (and a page's own sticky
+     sub-bar, e.g. the interview toolbar) as CSS variables so page-level sticky
+     elements sit below the masthead instead of on top of it. */
+  function trackStickyOffsets() {
+    var root = doc.documentElement;
+    var masthead = doc.querySelector('.masthead');
+    var subbar = doc.querySelector('.iv-toolbar');
+    if (!masthead && !subbar) return;
+    function stickyHeight(node) {
+      if (!node) return 0;
+      var pos = window.getComputedStyle(node).position;
+      return pos === 'sticky' || pos === 'fixed' ? Math.round(node.getBoundingClientRect().height) : 0;
+    }
+    var frame = 0;
+    function update() {
+      frame = 0;
+      root.style.setProperty('--yx-masthead-h', stickyHeight(masthead) + 'px');
+      root.style.setProperty('--yx-subbar-h', stickyHeight(subbar) + 'px');
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(update); }
+    update();
+    window.addEventListener('resize', schedule);
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(schedule);
+      if (masthead) ro.observe(masthead);
+      if (subbar) ro.observe(subbar);
+    }
+  }
+
   function init() {
+    trackStickyOffsets();
     addMastheadButton();
     pet.init();
     if (window.location.hash === '#terminal') openTerminal();
