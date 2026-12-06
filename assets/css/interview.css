@@ -175,8 +175,17 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-q__answer p { margin: .7rem 0 0; }
 .iv-q__answer ul, .iv-q__answer ol { margin: .5rem 0 0; padding-left: 1.3rem; }
 .iv-q__answer li { margin: .2rem 0; }
-.iv-q__answer pre, .iv-quiz__answer pre { margin: .7rem 0 0; padding: .8rem 1rem; border-radius: 10px; background: #16171d; color: #e6e7ee; overflow-x: auto; font-size: .8rem; line-height: 1.55; }
-.iv-q__answer pre code, .iv-quiz__answer pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+.interview-page .iv-q__answer div.highlighter-rouge, .interview-page .iv-quiz__answer div.highlighter-rouge { margin: .8rem 0 0; padding: 0; border: 0; background: none; box-shadow: none; font-size: 1rem; }
+.interview-page .iv-q__answer div.highlighter-rouge::before, .interview-page .iv-quiz__answer div.highlighter-rouge::before { display: none; }
+.interview-page .iv-q__answer .highlight, .interview-page .iv-quiz__answer .highlight { font-size: 15px; line-height: 1.65; margin: 0; }
+.interview-page .iv-q__answer pre, .interview-page .iv-quiz__answer pre { margin: .8rem 0 0; padding: 1rem 1.15rem; border-radius: 10px; border: 1px solid #ebe6d6; background: #fdfbf4; color: #3b4448; overflow-x: auto; font-size: 15px; line-height: 1.65; tab-size: 4; }
+.interview-page .iv-q__answer .highlighter-rouge pre, .interview-page .iv-quiz__answer .highlighter-rouge pre { margin: 0; }
+.interview-page .iv-q__answer pre code, .interview-page .iv-quiz__answer pre code { font-family: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; font-size: 15px !important; line-height: 1.65; }
+.interview-page .iv-q__answer .highlight .n, .interview-page .iv-q__answer .highlight .p { color: #2f3a3f; }
+.interview-page .iv-q__answer :not(pre) > code { font-size: .92em; }
+.interview-page .iv-q__answer table { font-size: .9rem; margin: .7rem 0 0; display: table; width: auto; }
+.interview-page .iv-q__answer th, .interview-page .iv-q__answer td { padding: .35rem .6rem; border-bottom: 1px solid var(--iv-line); text-align: left; }
+.iv-q__answer pre code, .iv-quiz__answer pre code { background: none; color: inherit; padding: 0; }
 .iv-q__answer .highlight { background: none; margin: 0; padding: 0; }
 
 /* Resources */
@@ -209,10 +218,38 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
   .iv-toolbar { position: static; }
   .iv-q summary { flex-wrap: wrap; }
 }
+/* Hero actions, per-direction export button */
+.iv-hero__actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.iv-hero__actions a.iv-btn { text-decoration: none; }
+.iv-dir__titlebar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; }
+.iv-btn--sm { padding: .3rem .65rem; font-size: .78rem; }
+
+/* PDF export: the page is printed with everything expanded; "Save as PDF" in the print dialog. */
 @media print {
-  .iv-toolbar, .iv-nav, .iv-quiz, .iv-overview, .iv-tree-tools, .iv-q__done { display: none !important; }
+  @page { margin: 14mm 12mm; }
+  html, body { background: #fff !important; }
+  .masthead, #site-nav, .page__footer, .yx-search-btn, .yx-pet, .yx-terminal, .yx-palette,
+  .iv-toolbar, .iv-search-status, .iv-nav, .iv-quiz, .iv-overview, .iv-tree-tools, .iv-q__done,
+  .iv-hero__actions, .iv-hero__stats, [data-iv-print], .iv-twisty, .iv-tree-count { display: none !important; }
+  .page__content, .interview-page .page__content { max-width: none !important; padding: 0 !important; }
   .iv-layout { display: block; }
   .iv-tree li.has-children > ul { display: block !important; }
+  .iv-tree li { padding-left: 1rem; }
+  .iv-tree li.has-children::before { content: ""; position: absolute; left: .35rem; top: .82em; width: 5px; height: 5px; border-radius: 1px; background: #8b8fa0; }
+  .iv-q { break-inside: avoid; border-color: #ccc; box-shadow: none !important; }
+  .iv-q summary { padding: .5rem .7rem; }
   .iv-q__answer { display: block !important; }
-  .iv-dir, .iv-topic, .iv-q { break-inside: avoid-page; }
+  .iv-dir { break-before: page; margin: 0; }
+  .iv-tree-wrap { break-inside: auto; }
+  .iv-trends { break-inside: avoid; background: none; }
+  .interview-page .iv-q__answer pre, .interview-page .iv-quiz__answer pre {
+    background: #f5f5f7 !important; color: #111 !important; border: 1px solid #ddd;
+    white-space: pre-wrap; word-break: break-word; font-size: 11.5px; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .interview-page .iv-q__answer pre code { font-size: 11.5px !important; }
+  .interview-page .iv-q__answer pre * { color: #111 !important; }
+  a[href]::after { content: none !important; }
+  /* Only one direction */
+  html.iv-print-one .iv-hero, html.iv-print-one .iv-trends, html.iv-print-one .iv-dir:not(.iv-print-target) { display: none !important; }
+  html.iv-print-one .iv-print-target { break-before: auto; }
 }

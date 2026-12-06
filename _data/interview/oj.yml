@@ -1,0 +1,891 @@
+# Online judge problems for /interview/oj/.
+# Each problem: starter (shown to the user), solution (reference, shown on request),
+# tests (Python; every `test_*` function receives the user's namespace `ns`).
+# Helpers available inside tests: np, close(actual, expected, what), rng (seeded).
+# tests/oj_check.py verifies every solution passes and every starter fails.
+- id: softmax
+  title: 数值稳定的 Softmax
+  level: 基础
+  tag: 组件
+  desc: |
+    实现 `softmax(x, axis=-1)`，输入任意形状的 `np.ndarray`，沿 `axis` 归一化。
+
+    要求数值稳定：输入可能包含 `1000` 这样的大数，不能出现 `nan` 或 `inf`。
+  starter: |
+    import numpy as np
+
+    def softmax(x, axis=-1):
+        # TODO
+        pass
+  solution: |
+    import numpy as np
+
+    def softmax(x, axis=-1):
+        x = x - x.max(axis=axis, keepdims=True)
+        e = np.exp(x)
+        return e / e.sum(axis=axis, keepdims=True)
+  tests: |
+    def ref(x, axis=-1):
+        z = x - x.max(axis=axis, keepdims=True); e = np.exp(z); return e / e.sum(axis=axis, keepdims=True)
+    def test_basic(ns):
+        x = np.array([1.0, 2.0, 3.0])
+        close(ns['softmax'](x), ref(x), 'softmax([1,2,3])')
+    def test_axis(ns):
+        x = rng.normal(size=(3, 4, 5))
+        close(ns['softmax'](x, axis=1), ref(x, 1), 'axis=1')
+    def test_large(ns):
+        x = np.array([[1000.0, 1001.0, 1002.0], [-1000.0, 0.0, 1000.0]])
+        out = ns['softmax'](x)
+        assert np.all(np.isfinite(out)), '输入很大时出现了 nan/inf：记得先减去最大值'
+        close(out, ref(x), '大数输入')
+
+- id: cross-entropy
+  title: 交叉熵（含 ignore_index）
+  level: 基础
+  tag: 组件
+  desc: |
+    实现 `cross_entropy(logits, target, ignore_index=-100)`：
+
+    - `logits`: `[N, V]`，`target`: `[N]` 的整数数组；
+    - `target == ignore_index` 的位置不参与计算；
+    - 返回其余位置负对数似然的**平均值**（标量 float）。
+
+    需要数值稳定（用 logsumexp）。
+  starter: |
+    import numpy as np
+
+    def cross_entropy(logits, target, ignore_index=-100):
+        # TODO
+        pass
+  solution: |
+    import numpy as np
+
+    def cross_entropy(logits, target, ignore_index=-100):
+        keep = target != ignore_index
+        z, t = logits[keep], target[keep]
+        m = z.max(-1, keepdims=True)
+        lse = (m + np.log(np.exp(z - m).sum(-1, keepdims=True)))[:, 0]
+        return float((lse - z[np.arange(len(t)), t]).mean())
+  tests: |
+    def ref(z, t, ig=-100):
+        k = t != ig; z, t = z[k], t[k]
+        m = z.max(-1, keepdims=True); lse = (m + np.log(np.exp(z - m).sum(-1, keepdims=True)))[:, 0]
+        return (lse - z[np.arange(len(t)), t]).mean()
+    def test_basic(ns):
+        z = rng.normal(size=(6, 10)); t = rng.integers(0, 10, size=6)
+        close(ns['cross_entropy'](z, t), ref(z, t), 'loss')
+    def test_ignore(ns):
+        z = rng.normal(size=(5, 7)); t = np.array([1, -100, 3, -100, 6])
+        close(ns['cross_entropy'](z, t), ref(z, t), '带 ignore_index 的 loss')
+    def test_large_logits(ns):
+        z = rng.normal(size=(4, 8)) * 500; t = rng.integers(0, 8, size=4)
+        v = ns['cross_entropy'](z, t)
+        assert np.isfinite(v), 'logits 很大时结果不是有限值：用 logsumexp'
+        close(v, ref(z, t), '大 logits')
+
+- id: rmsnorm
+  title: RMSNorm 与 LayerNorm
+  level: 基础
+  tag: 组件
+  desc: |
+    实现两个函数，都在最后一维上归一化：
+
+    - `rms_norm(x, w, eps=1e-6)`：`x / sqrt(mean(x²) + eps) * w`
+    - `layer_norm(x, w, b, eps=1e-5)`：减均值、除以 `sqrt(方差 + eps)`（有偏方差），再乘 `w` 加 `b`
+  starter: |
+    import numpy as np
+
+    def rms_norm(x, w, eps=1e-6):
+        pass
+
+    def layer_norm(x, w, b, eps=1e-5):
+        pass
+  solution: |
+    import numpy as np
+
+    def rms_norm(x, w, eps=1e-6):
+        return x / np.sqrt((x * x).mean(-1, keepdims=True) + eps) * w
+
+    def layer_norm(x, w, b, eps=1e-5):
+        mu = x.mean(-1, keepdims=True)
+        var = ((x - mu) ** 2).mean(-1, keepdims=True)
+        return (x - mu) / np.sqrt(var + eps) * w + b
+  tests: |
+    def test_rms(ns):
+        x = rng.normal(size=(2, 3, 16)); w = rng.normal(size=16)
+        close(ns['rms_norm'](x, w), x / np.sqrt((x * x).mean(-1, keepdims=True) + 1e-6) * w, 'rms_norm')
+    def test_ln(ns):
+        x = rng.normal(size=(4, 32)) * 3 + 1; w = rng.normal(size=32); b = rng.normal(size=32)
+        mu = x.mean(-1, keepdims=True); var = x.var(-1, keepdims=True)
+        close(ns['layer_norm'](x, w, b), (x - mu) / np.sqrt(var + 1e-5) * w + b, 'layer_norm（注意用有偏方差）')
+
+- id: attention
+  title: 因果缩放点积注意力
+  level: 基础
+  tag: 组件
+  desc: |
+    实现 `attention(q, k, v, causal=True)`：
+
+    - `q`: `[B, H, Tq, d]`，`k`、`v`: `[B, H, Tk, d]`；
+    - 计算 `softmax(q kᵀ / √d) v`；
+    - `causal=True` 时，第 `i` 个 query 只能看到前 `Tk − Tq + i` 个及之前的 key（即 query 对齐到序列末尾，这样带 KV cache 时 `Tq < Tk` 也正确）。
+  starter: |
+    import numpy as np
+
+    def attention(q, k, v, causal=True):
+        # TODO: 返回 [B, H, Tq, d]
+        pass
+  solution: |
+    import numpy as np
+
+    def attention(q, k, v, causal=True):
+        d = q.shape[-1]
+        s = q @ k.swapaxes(-1, -2) / np.sqrt(d)
+        if causal:
+            Tq, Tk = q.shape[-2], k.shape[-2]
+            i = np.arange(Tq)[:, None] + (Tk - Tq)
+            j = np.arange(Tk)[None, :]
+            s = np.where(j > i, -np.inf, s)
+        s = s - s.max(-1, keepdims=True)
+        p = np.exp(s)
+        p /= p.sum(-1, keepdims=True)
+        return p @ v
+  tests: |
+    def ref(q, k, v, causal=True):
+        d = q.shape[-1]; s = q @ k.swapaxes(-1, -2) / np.sqrt(d)
+        if causal:
+            Tq, Tk = q.shape[-2], k.shape[-2]
+            s = np.where(np.arange(Tk)[None] > np.arange(Tq)[:, None] + Tk - Tq, -np.inf, s)
+        s = s - s.max(-1, keepdims=True); p = np.exp(s); p /= p.sum(-1, keepdims=True); return p @ v
+    def test_noncausal(ns):
+        q, k, v = (rng.normal(size=(2, 3, 5, 8)) for _ in range(3))
+        close(ns['attention'](q, k, v, causal=False), ref(q, k, v, False), '非因果')
+    def test_causal(ns):
+        q, k, v = (rng.normal(size=(1, 2, 6, 4)) for _ in range(3))
+        out = ns['attention'](q, k, v)
+        close(out[..., 0, :], v[..., 0, :], '第一个位置只能看到自己，输出应等于 v[0]')
+        close(out, ref(q, k, v), '因果注意力')
+    def test_kv_cache(ns):
+        q = rng.normal(size=(1, 2, 2, 4)); k, v = (rng.normal(size=(1, 2, 7, 4)) for _ in range(2))
+        close(ns['attention'](q, k, v), ref(q, k, v), 'Tq < Tk（带 KV cache）时的因果 mask')
+
+- id: gqa
+  title: GQA：分组查询注意力
+  level: 进阶
+  tag: 组件
+  desc: |
+    实现 `gqa(x, wq, wk, wv, wo, n_heads, n_kv_heads)`，不加 mask（非因果）：
+
+    - `x`: `[B, T, D]`；`wq`: `[D, n_heads·d]`，`wk`/`wv`: `[D, n_kv_heads·d]`，`wo`: `[n_heads·d, D]`，其中 `d = D // n_heads`；
+    - 第 `h` 个 query 头使用第 `h // (n_heads // n_kv_heads)` 个 KV 头；
+    - 返回 `[B, T, D]`。
+  starter: |
+    import numpy as np
+
+    def gqa(x, wq, wk, wv, wo, n_heads, n_kv_heads):
+        pass
+  solution: |
+    import numpy as np
+
+    def gqa(x, wq, wk, wv, wo, n_heads, n_kv_heads):
+        B, T, D = x.shape
+        d = D // n_heads
+        q = (x @ wq).reshape(B, T, n_heads, d).transpose(0, 2, 1, 3)
+        k = (x @ wk).reshape(B, T, n_kv_heads, d).transpose(0, 2, 1, 3)
+        v = (x @ wv).reshape(B, T, n_kv_heads, d).transpose(0, 2, 1, 3)
+        rep = n_heads // n_kv_heads
+        k = np.repeat(k, rep, axis=1)
+        v = np.repeat(v, rep, axis=1)
+        s = q @ k.transpose(0, 1, 3, 2) / np.sqrt(d)
+        s = s - s.max(-1, keepdims=True)
+        p = np.exp(s); p /= p.sum(-1, keepdims=True)
+        o = (p @ v).transpose(0, 2, 1, 3).reshape(B, T, n_heads * d)
+        return o @ wo
+  tests: |
+    def ref(x, wq, wk, wv, wo, H, KV):
+        B, T, D = x.shape; d = D // H; out = np.zeros((B, T, H * d))
+        for h in range(H):
+            g = h // (H // KV)
+            q = x @ wq[:, h*d:(h+1)*d]; k = x @ wk[:, g*d:(g+1)*d]; v = x @ wv[:, g*d:(g+1)*d]
+            s = q @ k.transpose(0, 2, 1) / np.sqrt(d); s -= s.max(-1, keepdims=True); p = np.exp(s); p /= p.sum(-1, keepdims=True)
+            out[..., h*d:(h+1)*d] = p @ v
+        return out @ wo
+    def make(H, KV, D=16):
+        d = D // H
+        return (rng.normal(size=(2, 5, D)), rng.normal(size=(D, H*d)) * .3, rng.normal(size=(D, KV*d)) * .3,
+                rng.normal(size=(D, KV*d)) * .3, rng.normal(size=(H*d, D)) * .3)
+    def test_mha(ns):
+        a = make(4, 4); close(ns['gqa'](*a, 4, 4), ref(*a, 4, 4), 'n_kv_heads = n_heads（退化为 MHA）')
+    def test_gqa(ns):
+        a = make(4, 2); close(ns['gqa'](*a, 4, 2), ref(*a, 4, 2), 'GQA（4 个 Q 头，2 个 KV 头）：检查头的对应关系')
+    def test_mqa(ns):
+        a = make(4, 1); close(ns['gqa'](*a, 4, 1), ref(*a, 4, 1), 'MQA')
+
+- id: rope
+  title: RoPE（rotate_half 写法）
+  level: 基础
+  tag: 组件
+  desc: |
+    实现 HF Llama 风格的 RoPE：`apply_rope(x, pos, base=10000.0)`
+
+    - `x`: `[T, d]`（`d` 为偶数），`pos`: `[T]` 的整数位置；
+    - 频率 `inv_freq[j] = base^(−2j/d)`，`j = 0..d/2−1`；角度 `θ = pos · inv_freq`，再把 `[θ, θ]` 拼成长度 `d`；
+    - 输出 `x·cos + rotate_half(x)·sin`，其中 `rotate_half(x) = concat(−x[d/2:], x[:d/2])`。
+  starter: |
+    import numpy as np
+
+    def apply_rope(x, pos, base=10000.0):
+        pass
+  solution: |
+    import numpy as np
+
+    def apply_rope(x, pos, base=10000.0):
+        d = x.shape[-1]
+        inv = base ** (-np.arange(0, d, 2) / d)
+        ang = np.asarray(pos)[:, None] * inv[None, :]
+        ang = np.concatenate([ang, ang], -1)
+        rot = np.concatenate([-x[..., d // 2:], x[..., :d // 2]], -1)
+        return x * np.cos(ang) + rot * np.sin(ang)
+  tests: |
+    def ref(x, pos, base=10000.0):
+        d = x.shape[-1]; inv = base ** (-np.arange(0, d, 2) / d); a = np.asarray(pos)[:, None] * inv
+        a = np.concatenate([a, a], -1); r = np.concatenate([-x[..., d//2:], x[..., :d//2]], -1)
+        return x * np.cos(a) + r * np.sin(a)
+    def test_value(ns):
+        x = rng.normal(size=(6, 8)); p = np.arange(6)
+        close(ns['apply_rope'](x, p), ref(x, p), 'RoPE 输出')
+    def test_pos0(ns):
+        x = rng.normal(size=(1, 8))
+        close(ns['apply_rope'](x, np.array([0])), x, '位置 0 不旋转')
+    def test_relative(ns):
+        q = rng.normal(size=(1, 16)); k = rng.normal(size=(1, 16)); f = ns['apply_rope']
+        a = (f(q, np.array([7])) * f(k, np.array([3]))).sum()
+        b = (f(q, np.array([20])) * f(k, np.array([16]))).sum()
+        close(a, b, '⟨rope(q,m), rope(k,n)⟩ 只应依赖 m−n')
+    def test_norm(ns):
+        x = rng.normal(size=(5, 8))
+        close(np.linalg.norm(ns['apply_rope'](x, np.arange(5) * 3), axis=-1), np.linalg.norm(x, axis=-1), '旋转不改变向量长度')
+
+- id: swiglu
+  title: SwiGLU 前馈层
+  level: 基础
+  tag: 组件
+  desc: |
+    实现 `swiglu(x, w1, w3, w2)` = `(silu(x @ w1) * (x @ w3)) @ w2`，其中 `silu(z) = z · sigmoid(z)`。
+
+    `x`: `[N, D]`，`w1`/`w3`: `[D, F]`，`w2`: `[F, D]`。注意 sigmoid 对很大的负数要数值稳定。
+  starter: |
+    import numpy as np
+
+    def swiglu(x, w1, w3, w2):
+        pass
+  solution: |
+    import numpy as np
+
+    def swiglu(x, w1, w3, w2):
+        a = x @ w1
+        silu = a / (1.0 + np.exp(-np.clip(a, -60, 60)))
+        return (silu * (x @ w3)) @ w2
+  tests: |
+    def silu(z): return z * 0.5 * (1 + np.tanh(z / 2))
+    def test_basic(ns):
+        x = rng.normal(size=(4, 8)); w1, w3 = rng.normal(size=(8, 20)), rng.normal(size=(8, 20)); w2 = rng.normal(size=(20, 8))
+        close(ns['swiglu'](x, w1, w3, w2), (silu(x @ w1) * (x @ w3)) @ w2, 'SwiGLU 输出')
+    def test_extreme(ns):
+        x = np.array([[-800.0, 800.0]]); w = np.eye(2); out = ns['swiglu'](x, w, w, w)
+        assert np.all(np.isfinite(out)), '极端输入下出现 nan/inf'
+        close(out, (silu(x) * x), '极端输入')
+
+- id: topp
+  title: Top-k 与 Top-p 过滤
+  level: 基础
+  tag: 推理
+  desc: |
+    实现两个 logits 过滤函数，输入一维 `logits: [V]`，返回同形状数组，被过滤的位置设为 `-np.inf`：
+
+    - `top_k_filter(logits, k)`：只保留最大的 `k` 个（可假设无并列）；
+    - `top_p_filter(logits, p)`：按概率从大到小排序，保留累计概率**首次达到或超过** `p` 的最小前缀（至少保留 1 个）。
+  starter: |
+    import numpy as np
+
+    def top_k_filter(logits, k):
+        pass
+
+    def top_p_filter(logits, p):
+        pass
+  solution: |
+    import numpy as np
+
+    def top_k_filter(logits, k):
+        out = np.full_like(logits, -np.inf)
+        idx = np.argsort(-logits)[:k]
+        out[idx] = logits[idx]
+        return out
+
+    def top_p_filter(logits, p):
+        z = logits - logits.max()
+        prob = np.exp(z) / np.exp(z).sum()
+        order = np.argsort(-prob)
+        cum = np.cumsum(prob[order])
+        n = int(np.searchsorted(cum, p)) + 1
+        keep = order[:max(1, min(n, len(order)))]
+        out = np.full_like(logits, -np.inf)
+        out[keep] = logits[keep]
+        return out
+  tests: |
+    def probs(z): z = z - z.max(); e = np.exp(z); return e / e.sum()
+    def test_topk(ns):
+        z = np.array([0.1, 3.0, -1.0, 2.0, 0.5])
+        out = ns['top_k_filter'](z, 2)
+        assert set(np.where(np.isfinite(out))[0]) == {1, 3}, '应只保留下标 1 和 3'
+        close(out[[1, 3]], z[[1, 3]], '保留位置的 logits 不应被修改')
+    def test_topp(ns):
+        z = np.log(np.array([0.5, 0.05, 0.3, 0.15]))
+        kept = set(np.where(np.isfinite(ns['top_p_filter'](z, 0.75)))[0])
+        assert kept == {0, 2}, f'p=0.75 时应保留 {{0, 2}}（0.5+0.3 ≥ 0.75），你保留了 {sorted(kept)}'
+        kept = set(np.where(np.isfinite(ns['top_p_filter'](z, 0.85)))[0])
+        assert kept == {0, 2, 3}, f'p=0.85 时应保留 {{0, 2, 3}}，你保留了 {sorted(kept)}'
+    def test_topp_min_one(ns):
+        z = np.array([10.0, 0.0, 0.0])
+        kept = np.where(np.isfinite(ns['top_p_filter'](z, 0.01)))[0]
+        assert list(kept) == [0], 'p 很小时也要至少保留概率最大的 1 个'
+    def test_random(ns):
+        z = rng.normal(size=50) * 2; p = 0.9
+        pr = probs(z); o = np.argsort(-pr); c = np.cumsum(pr[o]); n = int(np.searchsorted(c, p)) + 1
+        kept = set(np.where(np.isfinite(ns['top_p_filter'](z, p)))[0])
+        assert kept == set(o[:n]), '随机 logits 上保留集合不正确'
+
+- id: dpo
+  title: DPO 损失
+  level: 基础
+  tag: 对齐
+  desc: |
+    实现 `dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1)`：
+
+    - 四个输入都是 `[B]` 的**序列级**对数概率（chosen = w，rejected = l）；
+    - 返回 `(loss, acc)`：`loss = mean(−log σ(β·[(π_w − ref_w) − (π_l − ref_l)]))`，`acc` 为隐式奖励 chosen > rejected 的比例。
+
+    `log σ` 需要数值稳定（margin 很负时不能变成 `-inf`）。
+  starter: |
+    import numpy as np
+
+    def dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1):
+        pass
+  solution: |
+    import numpy as np
+
+    def log_sigmoid(x):
+        return -np.logaddexp(0.0, -x)
+
+    def dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1):
+        m = beta * ((pi_w - ref_w) - (pi_l - ref_l))
+        return float(-log_sigmoid(m).mean()), float((m > 0).mean())
+  tests: |
+    def test_basic(ns):
+        pw, pl, rw, rl = (rng.normal(size=8) - 20 for _ in range(4))
+        m = 0.1 * ((pw - rw) - (pl - rl))
+        loss, acc = ns['dpo_loss'](pw, pl, rw, rl, 0.1)
+        close(loss, np.logaddexp(0, -m).mean(), 'loss'); close(acc, (m > 0).mean(), 'acc')
+    def test_init(ns):
+        x = rng.normal(size=4)
+        loss, _ = ns['dpo_loss'](x, x - 1, x, x - 1, 0.5)
+        close(loss, np.log(2), '策略等于参考模型时 loss 应为 log 2')
+    def test_stable(ns):
+        pw = np.array([-500.0]); pl = np.array([0.0]); z = np.array([0.0])
+        loss, _ = ns['dpo_loss'](pw, pl, z, z, 1.0)
+        assert np.isfinite(loss), 'margin 很负时 loss 变成了 inf：用 logaddexp 实现 log σ'
+        close(loss, 500.0, '极端 margin')
+
+- id: grpo
+  title: GRPO 优势与损失
+  level: 进阶
+  tag: 对齐
+  desc: |
+    1. `grpo_adv(rewards, G, eps=1e-6)`：`rewards` 为 `[N·G]`，连续每 `G` 个属于同一个 prompt；返回组内标准化优势 `(r − mean) / (std + eps)`（`std` 用总体标准差，即 `ddof=0`）。
+    2. `grpo_loss(logp, old_logp, adv, mask, clip=0.2)`：`logp`/`old_logp`/`mask` 为 `[B, T]`，`adv` 为 `[B]`。逐 token 计算 PPO 截断目标 `−min(ρ·A, clip(ρ, 1−ε, 1+ε)·A)`，然后用 **DAPO 的 token 级平均**：`Σ(loss·mask) / Σ mask`。不需要 KL 项。
+  starter: |
+    import numpy as np
+
+    def grpo_adv(rewards, G, eps=1e-6):
+        pass
+
+    def grpo_loss(logp, old_logp, adv, mask, clip=0.2):
+        pass
+  solution: |
+    import numpy as np
+
+    def grpo_adv(rewards, G, eps=1e-6):
+        r = rewards.reshape(-1, G)
+        return ((r - r.mean(1, keepdims=True)) / (r.std(1, keepdims=True) + eps)).reshape(-1)
+
+    def grpo_loss(logp, old_logp, adv, mask, clip=0.2):
+        ratio = np.exp(logp - old_logp)
+        a = adv[:, None]
+        per_tok = -np.minimum(ratio * a, np.clip(ratio, 1 - clip, 1 + clip) * a)
+        return float((per_tok * mask).sum() / mask.sum())
+  tests: |
+    def test_adv(ns):
+        r = np.array([1., 0, 0, 1, 1, 1, 1, 0]); a = ns['grpo_adv'](r, 4)
+        g = r.reshape(2, 4); close(a, ((g - g.mean(1, keepdims=True)) / (g.std(1, keepdims=True) + 1e-6)).reshape(-1), '组内优势')
+    def test_adv_same(ns):
+        a = ns['grpo_adv'](np.ones(4), 4)
+        close(a, np.zeros(4), '组内奖励全相同时优势应为 0（注意 eps 防止除零）')
+    def test_loss(ns):
+        B, T = 4, 6; logp = rng.normal(size=(B, T)) * .1 - 1; old = logp + rng.normal(size=(B, T)) * .3
+        adv = np.array([1., -1., .5, -2.]); mask = (rng.random((B, T)) > .3).astype(float); mask[:, 0] = 1
+        ratio = np.exp(logp - old); a = adv[:, None]
+        ref = (-np.minimum(ratio * a, np.clip(ratio, .8, 1.2) * a) * mask).sum() / mask.sum()
+        close(ns['grpo_loss'](logp, old, adv, mask), ref, 'token 级平均的截断损失')
+    def test_on_policy(ns):
+        logp = rng.normal(size=(3, 5)); adv = np.array([1., 2., -1.]); m = np.ones((3, 5))
+        close(ns['grpo_loss'](logp, logp, adv, m), -adv.mean(), 'ratio=1 且无 padding 时 loss 应为 −mean(A)')
+
+- id: gae
+  title: GAE 广义优势估计
+  level: 进阶
+  tag: 对齐
+  desc: |
+    实现 `gae(rewards, values, gamma, lam)`：
+
+    - `rewards`: `[T]`，`values`: `[T+1]`（最后一个是终止状态的价值，通常为 0）；
+    - `δ_t = r_t + γ·V_{t+1} − V_t`，`A_t = δ_t + γλ·A_{t+1}`；
+    - 返回 `(adv, returns)`，`returns = adv + values[:T]`。
+  starter: |
+    import numpy as np
+
+    def gae(rewards, values, gamma=1.0, lam=0.95):
+        pass
+  solution: |
+    import numpy as np
+
+    def gae(rewards, values, gamma=1.0, lam=0.95):
+        T = len(rewards)
+        adv = np.zeros(T)
+        last = 0.0
+        for t in range(T - 1, -1, -1):
+            delta = rewards[t] + gamma * values[t + 1] - values[t]
+            last = delta + gamma * lam * last
+            adv[t] = last
+        return adv, adv + values[:T]
+  tests: |
+    def ref(r, v, g, l):
+        T = len(r); a = np.zeros(T); last = 0
+        for t in reversed(range(T)):
+            last = r[t] + g * v[t+1] - v[t] + g * l * last; a[t] = last
+        return a, a + v[:T]
+    def test_random(ns):
+        r = rng.normal(size=7); v = np.append(rng.normal(size=7), 0.0)
+        a, R = ns['gae'](r, v, 0.99, 0.95); ea, eR = ref(r, v, .99, .95)
+        close(a, ea, 'advantages'); close(R, eR, 'returns')
+    def test_mc(ns):
+        r = np.array([0., 0., 1.]); v = np.array([.3, .5, .2, 0.])
+        _, R = ns['gae'](r, v, 1.0, 1.0)
+        close(R, np.ones(3), 'λ=1, γ=1 时 returns 等于 reward-to-go')
+    def test_td(ns):
+        r = rng.normal(size=4); v = np.append(rng.normal(size=4), 0.0)
+        a, _ = ns['gae'](r, v, 0.9, 0.0)
+        close(a, r + 0.9 * v[1:] - v[:-1], 'λ=0 时优势等于一步 TD 误差')
+
+- id: adamw
+  title: AdamW 一步更新
+  level: 进阶
+  tag: 训练
+  desc: |
+    实现 `adamw_step(p, g, m, v, t, lr, b1=0.9, b2=0.999, eps=1e-8, wd=0.01)`，返回新的 `(p, m, v)`（不要原地修改输入）。
+
+    与 PyTorch `torch.optim.AdamW` 一致：先做解耦权重衰减 `p ← p·(1 − lr·wd)`，再用偏差修正后的一阶、二阶矩更新；`t` 从 1 开始。
+  starter: |
+    import numpy as np
+
+    def adamw_step(p, g, m, v, t, lr, b1=0.9, b2=0.999, eps=1e-8, wd=0.01):
+        pass
+  solution: |
+    import numpy as np
+
+    def adamw_step(p, g, m, v, t, lr, b1=0.9, b2=0.999, eps=1e-8, wd=0.01):
+        p = p * (1 - lr * wd)
+        m = b1 * m + (1 - b1) * g
+        v = b2 * v + (1 - b2) * g * g
+        m_hat = m / (1 - b1 ** t)
+        v_hat = v / (1 - b2 ** t)
+        return p - lr * m_hat / (np.sqrt(v_hat) + eps), m, v
+  tests: |
+    def ref(p, g, m, v, t, lr, b1=.9, b2=.999, eps=1e-8, wd=.01):
+        p = p * (1 - lr * wd); m = b1 * m + (1 - b1) * g; v = b2 * v + (1 - b2) * g * g
+        return p - lr * (m / (1 - b1 ** t)) / (np.sqrt(v / (1 - b2 ** t)) + eps), m, v
+    def test_steps(ns):
+        p = rng.normal(size=5); m = np.zeros(5); v = np.zeros(5); P, M, V = p.copy(), m.copy(), v.copy()
+        for t in range(1, 6):
+            g = rng.normal(size=5)
+            p, m, v = ns['adamw_step'](p, g, m, v, t, 1e-2, wd=0.1)
+            P, M, V = ref(P, g, M, V, t, 1e-2, wd=0.1)
+        close(p, P, '5 步之后的参数'); close(m, M, '一阶矩'); close(v, V, '二阶矩')
+    def test_first_step(ns):
+        p = np.zeros(3); g = np.array([1., -2., 3.])
+        p1, _, _ = ns['adamw_step'](p, g, np.zeros(3), np.zeros(3), 1, 0.1, wd=0.0)
+        close(p1, -0.1 * np.sign(g), '第一步偏差修正后更新量约为 −lr·sign(g)', tol=1e-6)
+
+- id: lr-schedule
+  title: Warmup + Cosine 学习率
+  level: 基础
+  tag: 训练
+  desc: |
+    实现 `lr_at(step, max_lr, warmup, total, min_lr)`：
+
+    - `step < warmup`：线性从 `max_lr/warmup` 升到 `max_lr`，即 `max_lr · (step+1) / warmup`；
+    - `warmup ≤ step ≤ total`：余弦从 `max_lr` 衰减到 `min_lr`，进度 `r = (step − warmup) / (total − warmup)`，`lr = min_lr + 0.5·(max_lr − min_lr)·(1 + cos(π·r))`；
+    - `step > total`：返回 `min_lr`。
+  starter: |
+    import math
+
+    def lr_at(step, max_lr, warmup, total, min_lr):
+        pass
+  solution: |
+    import math
+
+    def lr_at(step, max_lr, warmup, total, min_lr):
+        if step < warmup:
+            return max_lr * (step + 1) / warmup
+        if step > total:
+            return min_lr
+        r = (step - warmup) / (total - warmup)
+        return min_lr + 0.5 * (max_lr - min_lr) * (1 + math.cos(math.pi * r))
+  tests: |
+    def test_points(ns):
+        f = ns['lr_at']
+        close(f(0, 1.0, 10, 110, 0.1), 0.1, 'step 0')
+        close(f(9, 1.0, 10, 110, 0.1), 1.0, 'warmup 最后一步')
+        close(f(10, 1.0, 10, 110, 0.1), 1.0, '余弦起点')
+        close(f(60, 1.0, 10, 110, 0.1), 0.55, '余弦中点应为 (max+min)/2')
+        close(f(110, 1.0, 10, 110, 0.1), 0.1, '终点')
+        close(f(500, 1.0, 10, 110, 0.1), 0.1, '超过 total 之后')
+    def test_monotone(ns):
+        xs = [ns['lr_at'](s, 3e-4, 20, 200, 3e-5) for s in range(20, 201)]
+        assert all(a >= b - 1e-15 for a, b in zip(xs, xs[1:])), '余弦段应单调不增'
+
+- id: moe-router
+  title: MoE Top-k 路由与负载均衡损失
+  level: 进阶
+  tag: 组件
+  desc: |
+    实现 `route(x, w_gate, k)`：
+
+    - `x`: `[N, D]`，`w_gate`: `[D, E]`；路由概率 `P = softmax(x @ w_gate)`；
+    - 每个 token 选概率最大的 `k` 个专家，门控权重为这 `k` 个概率**重新归一化**（和为 1）；
+    - 负载均衡损失（Switch Transformer 形式，推广到 top-k）：`aux = E · Σ_e f_e · P̄_e`，其中 `f_e` = 被分到专家 `e` 的 token 选择次数占全部 `N·k` 次的比例，`P̄_e` = 所有 token 对专家 `e` 的平均路由概率；
+    - 返回 `(idx [N,k], gate [N,k], aux)`，`idx` 每行按概率从大到小排列。
+  starter: |
+    import numpy as np
+
+    def route(x, w_gate, k):
+        pass
+  solution: |
+    import numpy as np
+
+    def route(x, w_gate, k):
+        z = x @ w_gate
+        z = z - z.max(-1, keepdims=True)
+        P = np.exp(z); P /= P.sum(-1, keepdims=True)
+        idx = np.argsort(-P, axis=-1)[:, :k]
+        top = np.take_along_axis(P, idx, -1)
+        gate = top / top.sum(-1, keepdims=True)
+        N, E = P.shape
+        f = np.bincount(idx.reshape(-1), minlength=E) / (N * k)
+        aux = E * float((f * P.mean(0)).sum())
+        return idx, gate, aux
+  tests: |
+    def sm(z): z = z - z.max(-1, keepdims=True); e = np.exp(z); return e / e.sum(-1, keepdims=True)
+    def test_route(ns):
+        x = rng.normal(size=(12, 6)); w = rng.normal(size=(6, 8)); P = sm(x @ w)
+        idx, gate, aux = ns['route'](x, w, 2)
+        eidx = np.argsort(-P, -1)[:, :2]
+        assert np.array_equal(np.asarray(idx), eidx), '选出的专家不对（或没有按概率从大到小排列）'
+        top = np.take_along_axis(P, eidx, -1); close(gate, top / top.sum(-1, keepdims=True), '门控权重应在 top-k 内重新归一化')
+        f = np.bincount(eidx.reshape(-1), minlength=8) / 24; close(aux, 8 * (f * P.mean(0)).sum(), '负载均衡损失')
+    def test_uniform(ns):
+        x = np.zeros((8, 4)); w = np.zeros((4, 4))
+        _, gate, aux = ns['route'](x, w, 1)
+        close(gate, np.ones((8, 1)), 'k=1 时门控权重为 1')
+        close(aux, 1.0, '路由完全均匀时 aux 应为 1（最小值）')
+
+- id: online-softmax
+  title: Online Softmax（FlashAttention 的核心）
+  level: 深挖
+  tag: 推理
+  desc: |
+    实现 `flash_attn_1q(q, K, V, block)`：对**单个** query 向量 `q: [d]`，按块（每块 `block` 行）遍历 `K, V: [T, d]`，用 online softmax 维护运行最大值 `m`、分母 `l` 和未归一化输出 `o`，最终返回与 `softmax(K q / √d) @ V` 相同的结果。
+
+    要求：不能一次性计算全部 `T` 个分数后再做 softmax（测试会把 `np.exp` 的调用参数长度限制在 `block` 以内）。
+  starter: |
+    import numpy as np
+
+    def flash_attn_1q(q, K, V, block):
+        m, l = -np.inf, 0.0
+        o = np.zeros(V.shape[1])
+        for s in range(0, K.shape[0], block):
+            # TODO: 处理 K[s:s+block], V[s:s+block]
+            pass
+        return o / l
+  solution: |
+    import numpy as np
+
+    def flash_attn_1q(q, K, V, block):
+        d = q.shape[0]
+        m, l = -np.inf, 0.0
+        o = np.zeros(V.shape[1])
+        for s in range(0, K.shape[0], block):
+            sc = K[s:s + block] @ q / np.sqrt(d)
+            m_new = max(m, sc.max())
+            scale = np.exp(m - m_new) if np.isfinite(m) else 0.0
+            p = np.exp(sc - m_new)
+            l = l * scale + p.sum()
+            o = o * scale + p @ V[s:s + block]
+            m = m_new
+        return o / l
+  tests: |
+    def ref(q, K, V):
+        s = K @ q / np.sqrt(len(q)); s -= s.max(); p = np.exp(s); return (p / p.sum()) @ V
+    def test_blocks(ns):
+        q = rng.normal(size=8); K = rng.normal(size=(37, 8)) * 3; V = rng.normal(size=(37, 5))
+        real = np.exp
+        def exp(x, *a, **k):
+            if np.ndim(x) > 0 and np.size(x) > 8:
+                raise AssertionError(f'np.exp 被传入了 {np.size(x)} 个元素，超过块大小 8：需要逐块计算')
+            return real(x, *a, **k)
+        np.exp = exp
+        try:
+            out = ns['flash_attn_1q'](q, K, V, 8)
+        finally:
+            np.exp = real
+        close(out, ref(q, K, V), '分块结果应等于完整 softmax 注意力')
+    def test_block1(ns):
+        q = rng.normal(size=4); K = rng.normal(size=(9, 4)) * 10; V = rng.normal(size=(9, 3))
+        close(ns['flash_attn_1q'](q, K, V, 1), ref(q, K, V), 'block=1 且分数很大时')
+
+- id: kv-decode
+  title: 带 KV Cache 的增量解码
+  level: 进阶
+  tag: 推理
+  desc: |
+    实现一个单层单头的增量注意力：`step(x_t, cache, wq, wk, wv)`
+
+    - `x_t`: `[D]` 当前 token 的隐状态；`cache` 是字典 `{'k': [t, d], 'v': [t, d]}`（初始为 `[0, d]` 的空数组）；
+    - 计算 `q, k, v = x_t @ wq, x_t @ wk, x_t @ wv`，把 `k, v` **追加**到缓存，然后让 `q` 对缓存中全部 key 做注意力（缩放 `1/√d`），返回输出 `[d]`；
+    - 逐步调用 `step` 的结果应与对整段序列做一次因果注意力完全一致。
+  starter: |
+    import numpy as np
+
+    def step(x_t, cache, wq, wk, wv):
+        pass
+  solution: |
+    import numpy as np
+
+    def step(x_t, cache, wq, wk, wv):
+        q, k, v = x_t @ wq, x_t @ wk, x_t @ wv
+        cache['k'] = np.vstack([cache['k'], k[None]])
+        cache['v'] = np.vstack([cache['v'], v[None]])
+        s = cache['k'] @ q / np.sqrt(q.shape[0])
+        p = np.exp(s - s.max()); p /= p.sum()
+        return p @ cache['v']
+  tests: |
+    def test_match_full(ns):
+        D, d, T = 6, 4, 7
+        X = rng.normal(size=(T, D)); wq, wk, wv = (rng.normal(size=(D, d)) for _ in range(3))
+        Q, K, V = X @ wq, X @ wk, X @ wv
+        s = Q @ K.T / np.sqrt(d); s = np.where(np.triu(np.ones((T, T)), 1) > 0, -np.inf, s)
+        s -= s.max(-1, keepdims=True); p = np.exp(s); p /= p.sum(-1, keepdims=True); full = p @ V
+        cache = {'k': np.zeros((0, d)), 'v': np.zeros((0, d))}
+        outs = np.stack([ns['step'](X[t], cache, wq, wk, wv) for t in range(T)])
+        assert cache['k'].shape == (T, d), f"缓存形状应为 {(T, d)}，实际为 {cache['k'].shape}"
+        close(outs, full, '逐步解码结果应等于完整因果注意力')
+
+- id: spec-decode
+  title: 投机解码的接受与重采样
+  level: 深挖
+  tag: 推理
+  desc: |
+    给定目标模型分布 `p: [V]` 和草稿模型分布 `q: [V]`（都已归一化），实现：
+
+    - `accept_prob(p, q, x)`：草稿 token `x` 被接受的概率 `min(1, p[x] / q[x])`；
+    - `residual(p, q)`：拒绝后重采样所用的分布 `norm(max(0, p − q))`；若 `p == q`（全为 0），返回 `p`。
+
+    这两步保证最终输出 token 的分布严格等于 `p`（测试会验证这一点）。
+  starter: |
+    import numpy as np
+
+    def accept_prob(p, q, x):
+        pass
+
+    def residual(p, q):
+        pass
+  solution: |
+    import numpy as np
+
+    def accept_prob(p, q, x):
+        return float(min(1.0, p[x] / q[x]))
+
+    def residual(p, q):
+        r = np.maximum(p - q, 0.0)
+        s = r.sum()
+        return p.copy() if s <= 0 else r / s
+  tests: |
+    def dist(n): z = rng.random(n) ** 3 + 1e-3; return z / z.sum()
+    def test_accept(ns):
+        p = np.array([.5, .3, .2]); q = np.array([.25, .6, .15])
+        close(ns['accept_prob'](p, q, 0), 1.0, 'p[x] ≥ q[x] 时必然接受')
+        close(ns['accept_prob'](p, q, 1), .5, 'p[x] < q[x] 时以 p/q 接受')
+    def test_residual(ns):
+        p = np.array([.5, .3, .2]); q = np.array([.25, .6, .15])
+        close(ns['residual'](p, q), np.array([.25, 0, .05]) / .3, '残差分布')
+    def test_exact(ns):
+        for _ in range(5):
+            p, q = dist(6), dist(6)
+            acc = np.array([ns['accept_prob'](p, q, x) for x in range(6)])
+            out = q * acc + (q * (1 - acc)).sum() * ns['residual'](p, q)
+            close(out, p, '接受 + 重采样后的输出分布应严格等于目标分布 p')
+
+- id: bpe
+  title: BPE 训练（前若干次合并）
+  level: 进阶
+  tag: 组件
+  desc: |
+    实现 `bpe_merges(words, n)`：
+
+    - `words`: `dict[str, int]`，单词到频次；每个单词初始拆成字符序列；
+    - 重复 `n` 次：统计所有相邻符号对的**加权频次**，选择频次最高的一对（并列时选字典序最小的 `(a, b)`），把所有单词中的该符号对合并为 `a+b`；
+    - 返回合并列表 `[(a, b), ...]`。
+  starter: |
+    from collections import Counter
+
+    def bpe_merges(words, n):
+        pass
+  solution: |
+    from collections import Counter
+
+    def bpe_merges(words, n):
+        seqs = {w: list(w) for w in words}
+        merges = []
+        for _ in range(n):
+            cnt = Counter()
+            for w, f in words.items():
+                s = seqs[w]
+                for a, b in zip(s, s[1:]):
+                    cnt[(a, b)] += f
+            if not cnt:
+                break
+            best = min(cnt, key=lambda pr: (-cnt[pr], pr))
+            merges.append(best)
+            for w, s in seqs.items():
+                out, i = [], 0
+                while i < len(s):
+                    if i + 1 < len(s) and (s[i], s[i + 1]) == best:
+                        out.append(s[i] + s[i + 1]); i += 2
+                    else:
+                        out.append(s[i]); i += 1
+                seqs[w] = out
+        return merges
+  tests: |
+    def test_classic(ns):
+        words = {'low': 5, 'lower': 2, 'newest': 6, 'widest': 3}
+        got = [tuple(m) for m in ns['bpe_merges'](words, 4)]
+        assert got == [('e', 's'), ('es', 't'), ('l', 'o'), ('lo', 'w')], f'合并顺序不对：{got}'
+    def test_tie(ns):
+        got = [tuple(m) for m in ns['bpe_merges']({'ab': 1, 'cd': 1}, 1)]
+        assert got == [('a', 'b')], '并列时选字典序最小的符号对'
+    def test_overlap(ns):
+        got = [tuple(m) for m in ns['bpe_merges']({'aaa': 1}, 2)]
+        assert got == [('a', 'a'), ('aa', 'a')], f'"aaa" 第一次合并后应为 ["aa","a"]（从左到右不重叠合并），得到 {got}'
+
+- id: auc
+  title: 计算 AUC
+  level: 进阶
+  tag: 算法
+  desc: |
+    实现 `auc(scores, labels)`：返回随机抽取一个正样本和一个负样本时，正样本得分更高的概率；得分相等计 0.5。
+
+    要求 `O(n log n)`（测试会用 2 万个样本，`O(n²)` 的暴力解在浏览器里会超时）。
+  starter: |
+    def auc(scores, labels):
+        pass
+  solution: |
+    def auc(scores, labels):
+        order = sorted(range(len(scores)), key=lambda i: scores[i])
+        ranks = [0.0] * len(scores)
+        i = 0
+        while i < len(order):
+            j = i
+            while j + 1 < len(order) and scores[order[j + 1]] == scores[order[i]]:
+                j += 1
+            for t in range(i, j + 1):
+                ranks[order[t]] = (i + j) / 2 + 1
+            i = j + 1
+        pos = sum(labels)
+        neg = len(labels) - pos
+        rs = sum(r for r, y in zip(ranks, labels) if y == 1)
+        return (rs - pos * (pos + 1) / 2) / (pos * neg)
+  tests: |
+    def brute(s, y):
+        P = [a for a, b in zip(s, y) if b]; N = [a for a, b in zip(s, y) if not b]
+        return sum((p > n) + .5 * (p == n) for p in P for n in N) / (len(P) * len(N))
+    def test_small(ns):
+        close(ns['auc']([.1, .4, .35, .8], [0, 0, 1, 1]), .75, '经典例子')
+    def test_ties(ns):
+        for _ in range(10):
+            s = list(rng.choice([.1, .2, .5, .9], size=15)); y = list(rng.integers(0, 2, size=15))
+            if 0 < sum(y) < 15: close(ns['auc'](s, y), brute(s, y), '含并列分数')
+    def test_large(ns):
+        s = list(rng.random(20000)); y = [int(v > .5) if rng.random() > .2 else int(rng.random() > .5) for v in s]
+        import time; t0 = time.time(); ns['auc'](s, y)
+        assert time.time() - t0 < 3, '2 万个样本超过 3 秒：需要 O(n log n) 的解法'
+
+- id: lru
+  title: LRU 缓存
+  level: 基础
+  tag: 算法
+  desc: |
+    实现类 `LRUCache(capacity)`，支持 `get(key)`（不存在返回 `-1`）和 `put(key, value)`，均为 `O(1)`。容量满时淘汰最久未使用的 key。`get` 和 `put` 都算“使用”。
+  starter: |
+    class LRUCache:
+        def __init__(self, capacity):
+            pass
+
+        def get(self, key):
+            pass
+
+        def put(self, key, value):
+            pass
+  solution: |
+    from collections import OrderedDict
+
+    class LRUCache:
+        def __init__(self, capacity):
+            self.cap = capacity
+            self.d = OrderedDict()
+
+        def get(self, key):
+            if key not in self.d:
+                return -1
+            self.d.move_to_end(key)
+            return self.d[key]
+
+        def put(self, key, value):
+            if key in self.d:
+                self.d.move_to_end(key)
+            self.d[key] = value
+            if len(self.d) > self.cap:
+                self.d.popitem(last=False)
+  tests: |
+    def test_leetcode(ns):
+        c = ns['LRUCache'](2); c.put(1, 1); c.put(2, 2)
+        assert c.get(1) == 1, 'get(1)'
+        c.put(3, 3)
+        assert c.get(2) == -1, '容量满时应淘汰最久未使用的 2'
+        c.put(4, 4)
+        assert c.get(1) == -1 and c.get(3) == 3 and c.get(4) == 4, '第二次淘汰后状态不对'
+    def test_update(ns):
+        c = ns['LRUCache'](2); c.put(1, 1); c.put(2, 2); c.put(1, 10); c.put(3, 3)
+        assert c.get(1) == 10 and c.get(2) == -1, 'put 已存在的 key 应更新值并刷新使用时间'
+    def test_many(ns):
+        c = ns['LRUCache'](100)
+        for i in range(5000): c.put(i, i)
+        assert c.get(4899) == -1 and c.get(4900) == 4900, '大量写入后的淘汰'

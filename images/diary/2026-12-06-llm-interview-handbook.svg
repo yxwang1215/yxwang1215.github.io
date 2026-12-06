@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="ivh-title ivh-desc">
+  <title id="ivh-title">把大模型面试拆成一棵树</title>
+  <desc id="ivh-desc">浅紫纸面封面。左侧是一棵从“大模型面试”展开的知识树，九个方向分支再长出细小的叶子；右侧是一块代码判题面板，显示“通过 · 4 / 4 个测试”。原创矢量插画。</desc>
+  <defs>
+    <linearGradient id="ivh-paper" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#f6f4fd"/>
+      <stop offset="0.6" stop-color="#eeebfa"/>
+      <stop offset="1" stop-color="#f8eef2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#ivh-paper)"/>
+  <g font-family="'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif">
+    <text x="96" y="132" font-size="30" letter-spacing="4" fill="#6657c8" font-weight="700">LLM INTERVIEW HANDBOOK</text>
+    <text x="96" y="208" font-size="66" font-weight="800" fill="#20232b">把面试拆成一棵树</text>
+  </g>
+  <!-- tree -->
+  <g stroke="#b9b3e6" stroke-width="3" fill="none" stroke-linecap="round">
+    <path d="M200 520 C 300 520, 300 300, 420 300"/>
+    <path d="M200 520 C 300 520, 300 360, 420 360"/>
+    <path d="M200 520 C 300 520, 300 420, 420 420"/>
+    <path d="M200 520 C 300 520, 300 480, 420 480"/>
+    <path d="M200 520 L 420 540"/>
+    <path d="M200 520 C 300 520, 300 600, 420 600"/>
+    <path d="M200 520 C 300 520, 300 660, 420 660"/>
+    <path d="M200 520 C 300 520, 300 720, 420 720"/>
+    <path d="M200 520 C 300 520, 300 780, 420 780"/>
+  </g>
+  <g stroke="#d9d5f2" stroke-width="2" fill="none">
+    <path d="M590 300 l60 -14 M590 300 l60 0 M590 300 l60 14"/>
+    <path d="M590 360 l60 -10 M590 360 l60 10"/>
+    <path d="M590 420 l60 -14 M590 420 l60 0 M590 420 l60 14"/>
+    <path d="M590 480 l60 -10 M590 480 l60 10"/>
+    <path d="M590 540 l60 -14 M590 540 l60 0 M590 540 l60 14"/>
+    <path d="M590 600 l60 -10 M590 600 l60 10"/>
+    <path d="M590 660 l60 -10 M590 660 l60 10"/>
+    <path d="M590 720 l60 -10 M590 720 l60 10"/>
+    <path d="M590 780 l60 0"/>
+  </g>
+  <circle cx="200" cy="520" r="16" fill="#20232b"/>
+  <g font-family="'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="24" fill="#20232b">
+    <g fill="#fff" stroke="#d9d5f2" stroke-width="2">
+      <rect x="420" y="282" width="170" height="36" rx="10"/><rect x="420" y="342" width="170" height="36" rx="10"/>
+      <rect x="420" y="402" width="170" height="36" rx="10"/><rect x="420" y="462" width="170" height="36" rx="10"/>
+      <rect x="420" y="522" width="170" height="36" rx="10"/><rect x="420" y="582" width="170" height="36" rx="10"/>
+      <rect x="420" y="642" width="170" height="36" rx="10"/><rect x="420" y="702" width="170" height="36" rx="10"/>
+      <rect x="420" y="762" width="170" height="36" rx="10"/>
+    </g>
+    <text x="436" y="308">架构基础</text><text x="436" y="368">预训练</text><text x="436" y="428">后训练</text>
+    <text x="436" y="488">训练 Infra</text><text x="436" y="548">推理</text><text x="436" y="608">多模态</text>
+    <text x="436" y="668">Agent · RAG</text><text x="436" y="728">手撕代码</text><text x="436" y="788">面试策略</text>
+  </g>
+  <g fill="#6657c8">
+    <circle cx="656" cy="286" r="5"/><circle cx="656" cy="300" r="5"/><circle cx="656" cy="314" r="5"/>
+    <circle cx="656" cy="350" r="5"/><circle cx="656" cy="370" r="5"/>
+    <circle cx="656" cy="406" r="5"/><circle cx="656" cy="420" r="5"/><circle cx="656" cy="434" r="5"/>
+    <circle cx="656" cy="470" r="5"/><circle cx="656" cy="490" r="5"/>
+    <circle cx="656" cy="526" r="5"/><circle cx="656" cy="540" r="5"/><circle cx="656" cy="554" r="5"/>
+    <circle cx="656" cy="590" r="5"/><circle cx="656" cy="610" r="5"/>
+    <circle cx="656" cy="650" r="5"/><circle cx="656" cy="670" r="5"/>
+    <circle cx="656" cy="710" r="5"/><circle cx="656" cy="730" r="5"/>
+    <circle cx="656" cy="780" r="5"/>
+  </g>
+  <!-- judge panel -->
+  <g transform="translate(860 270)">
+    <rect width="640" height="470" rx="24" fill="#16171d"/>
+    <circle cx="34" cy="34" r="8" fill="#ff6b6b"/><circle cx="60" cy="34" r="8" fill="#ffd36b"/><circle cx="86" cy="34" r="8" fill="#5fd38a"/>
+    <g font-family="'JetBrains Mono',Menlo,Consolas,monospace" font-size="23">
+      <text x="40" y="100" fill="#c792ea">def</text><text x="100" y="100" fill="#82aaff">grpo_adv</text><text x="214" y="100" fill="#e6e7ee">(rewards, G):</text>
+      <text x="76" y="140" fill="#e6e7ee">r = rewards.reshape(-1, G)</text>
+      <text x="76" y="180" fill="#e6e7ee">mu = r.mean(1, keepdims=</text><text x="410" y="180" fill="#f78c6c">True</text><text x="466" y="180" fill="#e6e7ee">)</text>
+      <text x="76" y="220" fill="#e6e7ee">sd = r.std(1, keepdims=</text><text x="397" y="220" fill="#f78c6c">True</text><text x="453" y="220" fill="#e6e7ee">)</text>
+      <text x="76" y="260" fill="#c792ea">return</text><text x="170" y="260" fill="#e6e7ee">((r - mu) / (sd + eps))</text>
+    </g>
+    <rect x="40" y="300" width="560" height="56" rx="12" fill="#1f3b2e"/>
+    <text x="64" y="337" font-family="'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="26" font-weight="700" fill="#6ee7a8">通过 · 4 / 4 个测试</text>
+    <g font-family="'PingFang SC','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="21" fill="#9aa0b4">
+      <text x="64" y="396"><tspan fill="#6ee7a8">✓</tspan> adv　<tspan fill="#6ee7a8">✓</tspan> adv_same　<tspan fill="#6ee7a8">✓</tspan> loss　<tspan fill="#6ee7a8">✓</tspan> on_policy</text>
+      <text x="64" y="436">Pyodide · 在浏览器里判题</text>
+    </g>
+  </g>
+</svg>

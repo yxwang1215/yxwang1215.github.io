@@ -46,7 +46,7 @@ test("Works, Tools, Test Lab, Lab, and Overleaf destinations remain discoverable
     ["home", "tools", "tests", "dog", "lab", "interview", "overleaf"]);
   for (const url of ["/research/", "/journey/", "/journal/", "/#works", "/#service",
                      "/tools/#pdf/organize", "/tests/talent/",
-                     "/playground/", "/play/gpu-queue/", "/now/", "/interview/"]) {
+                     "/playground/", "/play/gpu-queue/", "/now/", "/interview/", "/interview/oj/"]) {
     assert.ok(data.includes('url: "' + url + '"'), "Lost destination: " + url);
   }
   for (const id of ["works", "publications", "projects"]) {

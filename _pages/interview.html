@@ -7,9 +7,9 @@ author_profile: false
 wide: true
 page_class: "interview-page"
 extra_css:
-  - /assets/css/interview.css?v=20261206-iv-v1
+  - /assets/css/interview.css?v=20261206-iv-v2
 extra_js:
-  - /assets/js/interview.js?v=20261206-iv-v1
+  - /assets/js/interview.js?v=20261206-iv-v2
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign total_q = 0 -%}
@@ -26,6 +26,10 @@ extra_js:
     <span><b>{{ meta.order.size }}</b> 个方向</span>
     <span><b>{{ total_q }}</b> 道题附答案</span>
     <span><b data-iv-done-total>0</b> 道已掌握</span>
+  </div>
+  <div class="iv-hero__actions">
+    <a class="iv-btn iv-btn--primary" href="{{ '/interview/oj/' | relative_url }}">去 OJ 刷手撕题（{{ site.data.interview.oj.size }} 道，浏览器内判题）→</a>
+    <button type="button" class="iv-btn" data-iv-print="all">导出整篇 PDF</button>
   </div>
 </header>
 
@@ -77,6 +81,7 @@ extra_js:
         </ol>
       </li>
       {%- endfor -%}
+      <li><a href="{{ '/interview/oj/' | relative_url }}">手撕 OJ ↗</a></li>
       <li><a href="#iv-library">综合资料库</a></li>
       <li><a href="#iv-sources">参考来源</a></li>
     </ol>
@@ -88,7 +93,10 @@ extra_js:
     <section class="iv-dir" id="{{ d.id }}" data-iv-dir="{{ d.id }}">
       <header class="iv-dir__head">
         <p class="iv-dir__en">{{ d.icon }} {{ d.en }}</p>
-        <h2>{{ d.title }}</h2>
+        <div class="iv-dir__titlebar">
+          <h2>{{ d.title }}</h2>
+          <button type="button" class="iv-btn iv-btn--sm" data-iv-print="{{ d.id }}">导出本专题 PDF</button>
+        </div>
         <p class="iv-dir__summary">{{ d.summary | markdownify | remove: '<p>' | remove: '</p>' }}</p>
         {%- if d.focus -%}
         <div class="iv-focus">
@@ -149,6 +157,7 @@ extra_js:
       <header class="iv-dir__head">
         <p class="iv-dir__en">☰ Library</p>
         <h2>综合资料库</h2>
+        <p class="iv-dir__summary"><a href="{{ '/interview/oj/' | relative_url }}">LLM 手撕 OJ</a>：本站的在线判题，{{ site.data.interview.oj.size }} 道题覆盖注意力、RoPE、DPO、GRPO、AdamW、投机解码等。</p>
         <p class="iv-dir__summary">跨方向的题库仓库、课程与开放书。各子类下的资料只列与该子类最相关的条目。</p>
       </header>
       <ul class="iv-res iv-res--grid">

@@ -1,0 +1,75 @@
+/* LLM interview online judge */
+.oj-page { --oj-ink: #20232b; --oj-muted: #6e7380; --oj-line: #e4e6ec; --oj-soft: #f6f7f9; --oj-accent: #6657c8; --oj-ok: #1f8a5b; --oj-bad: #c8384f; }
+.oj-page .page__content { max-width: 1440px; margin: 0 auto; }
+.oj-page .page__content h1, .oj-page .page__content h2 { border: 0; padding: 0; }
+.oj-hero { margin: 1.4rem 0 1.2rem; max-width: 900px; }
+.oj-hero__eyebrow { margin: 0 0 .4rem; font-size: .84rem; }
+.oj-hero__eyebrow a { color: var(--oj-accent); text-decoration: none; }
+.page__content .oj-hero h1 { margin: 0 0 .5rem; font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.02em; }
+.oj-hero__lead { margin: 0; color: var(--oj-muted); font-size: .98rem; line-height: 1.7; }
+.oj-hero__stats { margin: .8rem 0 0; font-size: .9rem; color: var(--oj-muted); }
+.oj-hero__stats b { color: var(--oj-ok); font-size: 1.1rem; }
+
+.oj-app { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+@media (max-width: 900px) { .oj-app { grid-template-columns: 1fr; } .oj-list { position: static !important; max-height: 260px !important; } }
+
+.oj-list { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; border: 1px solid var(--oj-line); border-radius: 14px; padding: .6rem; background: #fff; }
+.oj-tags { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
+.oj-tag { border: 0; background: var(--oj-soft); color: var(--oj-muted); border-radius: 7px; padding: .25rem .55rem; font-size: .78rem; cursor: pointer; }
+.oj-tag.is-on { background: var(--oj-ink); color: #fff; }
+.oj-items { list-style: none; margin: 0; padding: 0; }
+.oj-items li { margin: 0; }
+.oj-items a { display: grid; grid-template-columns: 10px 1fr auto; gap: .5rem; align-items: center; padding: .45rem .5rem; border-radius: 8px; color: var(--oj-ink); text-decoration: none; font-size: .9rem; }
+.oj-items a:hover { background: var(--oj-soft); }
+.oj-items a.is-current { background: #eeecff; font-weight: 600; }
+.oj-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid #c3c6d0; }
+.oj-items a.is-tried .oj-dot { border-color: #e0a100; background: #ffe7a3; }
+.oj-items a.is-solved .oj-dot { border-color: var(--oj-ok); background: var(--oj-ok); }
+.oj-lv { font-size: .7rem; font-weight: 700; padding: .1rem .4rem; border-radius: 5px; }
+.oj-lv--基础 { background: #e6f6ee; color: var(--oj-ok); }
+.oj-lv--进阶 { background: #eeecff; color: var(--oj-accent); }
+.oj-lv--深挖 { background: #fde9ee; color: var(--oj-bad); }
+
+.oj-main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.2rem; align-items: start; }
+@media (max-width: 1250px) { .oj-main { grid-template-columns: 1fr; } }
+.oj-problem { border: 1px solid var(--oj-line); border-radius: 14px; padding: 1rem 1.2rem; background: #fff; }
+.oj-problem__meta { display: flex; gap: .4rem; }
+.oj-chip { font-size: .7rem; padding: .1rem .45rem; border-radius: 5px; background: var(--oj-soft); color: var(--oj-muted); }
+.page__content .oj-problem h2 { margin: .5rem 0 .6rem; font-size: 1.35rem; }
+.oj-desc { font-size: .98rem; line-height: 1.75; color: #2f323b; }
+.oj-desc p { margin: 0 0 .7rem; }
+.oj-desc ul, .oj-desc ol { margin: 0 0 .7rem; padding-left: 1.3rem; }
+.oj-desc code { font-size: .9em; background: #f2f1fb; color: #4b3fb0; padding: .05em .35em; border-radius: 4px; }
+
+.oj-editor { display: grid; grid-template-columns: auto 1fr; border: 1px solid #2a2c36; border-radius: 12px; overflow: hidden; background: #16171d; height: min(62vh, 560px); }
+.oj-gutter, .oj-editor textarea { font-family: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace; font-size: 15px; line-height: 1.6; padding: .8rem .6rem; margin: 0; }
+.oj-gutter { color: #5c6070; text-align: right; white-space: pre; overflow: hidden; user-select: none; background: #121318; min-width: 2.8rem; }
+.oj-editor textarea { width: 100%; height: 100%; resize: none; border: 0; outline: none; background: transparent; color: #e6e7ee; white-space: pre; overflow: auto; tab-size: 4; box-shadow: none; caret-color: #ffd36b; }
+.oj-editor:focus-within { border-color: var(--oj-accent); box-shadow: 0 0 0 3px rgba(102, 87, 200, .2); }
+
+.oj-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .7rem 0; }
+.oj-btn { border: 1px solid var(--oj-line); background: #fff; border-radius: 10px; padding: .5rem .9rem; font-size: .88rem; color: var(--oj-ink); cursor: pointer; }
+.oj-btn:hover { border-color: var(--oj-accent); color: var(--oj-accent); }
+.oj-btn--run { background: var(--oj-ok); border-color: var(--oj-ok); color: #fff; font-weight: 600; }
+.oj-btn--run:hover { background: #18734b; color: #fff; }
+.oj-btn--run:disabled { opacity: .6; cursor: progress; }
+.oj-btn kbd { font-size: .7rem; background: rgba(255, 255, 255, .2); border: 0; border-radius: 4px; padding: .05rem .3rem; margin-left: .3rem; color: inherit; box-shadow: none; }
+.oj-status { font-size: .85rem; color: var(--oj-muted); }
+
+.oj-verdict { font-weight: 700; font-size: 1.05rem; padding: .55rem .8rem; border-radius: 10px; }
+.oj-verdict small { font-weight: 400; color: var(--oj-muted); margin-left: .6rem; font-size: .8rem; }
+.oj-verdict.is-ok { background: #e6f6ee; color: var(--oj-ok); }
+.oj-verdict.is-bad { background: #fde9ee; color: var(--oj-bad); }
+.oj-tests { list-style: none; margin: .5rem 0 0; padding: 0; }
+.oj-tests li { padding: .35rem .2rem; border-bottom: 1px dashed var(--oj-line); font-size: .92rem; }
+.oj-tests li span { display: inline-block; width: 1.4rem; font-weight: 700; }
+.oj-tests li.is-ok span { color: var(--oj-ok); }
+.oj-tests li.is-bad span { color: var(--oj-bad); }
+.oj-msg, .oj-stdout pre { margin: .35rem 0 .2rem 1.4rem; padding: .55rem .75rem; background: var(--oj-soft); border-radius: 8px; font-size: 14px; line-height: 1.55; white-space: pre-wrap; color: #3a2d33; }
+.oj-note { font-size: .9rem; margin: 0; }
+.oj-note.is-ok { color: var(--oj-ok); }
+.oj-stdout { margin-top: .5rem; font-size: .88rem; }
+.oj-solution { margin-top: .8rem; border: 1px solid var(--oj-line); border-radius: 12px; padding: .7rem; }
+.oj-solution__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.oj-solution pre { margin: 0; padding: .8rem 1rem; background: #16171d; color: #e6e7ee; border-radius: 10px; overflow: auto; font-size: 15px; line-height: 1.6; }
+.oj-solution pre code { background: none; color: inherit; font-size: inherit; padding: 0; }

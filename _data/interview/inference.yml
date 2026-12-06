@@ -234,3 +234,77 @@ topics:
       - title: EAGLE-3
         url: https://arxiv.org/abs/2503.01840
         type: 论文
+
+  - id: engine
+    title: 推理引擎实现细节
+    points:
+      - "vLLM：调度器每步决定哪些请求做 prefill/decode，块管理器分配 KV 块；V1 架构把调度与执行分离到不同进程、统一处理 prefill 与 decode（chunked prefill 默认开启）、支持前缀缓存。"
+      - "SGLang：RadixAttention 用基数树管理所有请求的 KV 前缀，LRU 淘汰；调度器考虑前缀命中率；CPU 调度与 GPU 执行重叠（零开销调度）。"
+      - "CUDA Graph：decode 阶段 kernel 很小，launch 开销占比高；预先为若干 batch size 捕获计算图，运行时重放；需要静态形状，因此按 batch size 分桶并 padding。"
+      - "prefix caching 的命中条件：前缀 token 完全一致（按块哈希，包括前面所有块）；system prompt 放在最前、动态内容放后面可以提高命中率。"
+    questions:
+      - q: 为什么 decode 阶段要用 CUDA Graph？有什么限制？
+        level: 进阶
+        a: |
+          decode 每步每层只有很小的 GEMV 和逐元素操作，单个 kernel 执行时间可能只有几微秒，CPU 端 launch 和 Python 调度开销会成为瓶颈（GPU 空等）。CUDA Graph 把一整步的 kernel 序列捕获下来，之后一次提交、重放，几乎消除 launch 开销。
+          限制：
+          - 形状必须固定，所以按若干 batch size 分别捕获，实际 batch 向上 padding 到最近的捕获尺寸；
+          - 捕获的图占用额外显存；
+          - 动态控制流、CPU 同步操作不能放入图中；prefill 形状变化大，一般不用 CUDA Graph。
+      - q: 前缀缓存（prefix caching）在哪些场景收益大？怎么设计 prompt 提高命中率？
+        level: 基础
+        a: |
+          收益大的场景：多轮对话（每轮复用之前的所有上下文）、固定的长 system prompt、few-shot 示例、Agent（工具说明 + 长历史）、RL 中同一 prompt 的多次采样、对同一文档的多次提问。
+          提高命中率：
+          - 把不变的内容放在最前面（system prompt、工具定义、文档），把变化的内容（时间戳、用户问题）放在后面；
+          - 避免在前缀中插入随机内容或动态时间；
+          - 多轮对话中保持历史消息不变，不要在中间修改；
+          - 服务端使用前缀感知的路由，让相同前缀的请求打到同一实例。
+      - q: chunked prefill 的 chunk 大小怎么选？
+        level: 深挖
+        a: |
+          chunked prefill 把长 prompt 切块，每步与 decode 请求拼在一起执行，使每步计算量更均匀。
+          - chunk 越大：prefill 完成越快（TTFT 好），但混在同一步的 decode 请求需要等待更久，TPOT 抖动变大。
+          - chunk 越小：decode 延迟稳定，但 prefill 被切得很碎，GEMM 效率下降、总吞吐降低，TTFT 变长。
+          实践中按每步 token 预算设定（如 512–8192），根据 TTFT 与 TPOT 的 SLO 调整；GPU 越强、模型越大，能达到计算饱和所需的 token 数越多。
+      - q: vLLM 中 KV 块大小（block size）怎么权衡？
+        level: 进阶
+        a: |
+          - 块越小：内部碎片少（最后一个块的浪费最多 `block_size − 1` 个 token）、前缀缓存匹配更细；但块表更长、注意力 kernel 中不连续访存更多，开销增加。
+          - 块越大：kernel 效率高，但碎片和前缀匹配粒度变差。
+          vLLM 默认 16 个 token 一块，是在碎片和 kernel 效率之间的折中。
+
+  - id: serving
+    title: 服务系统设计与成本
+    points:
+      - "SLO 通常同时约束 TTFT（如 P99 < 1 s）和 TPOT（如 < 50 ms）；goodput 指满足 SLO 的请求吞吐，比原始吞吐更能反映服务能力。"
+      - "成本估算：每百万 token 成本 = GPU 每小时成本 / (每小时生成 token 数 / 1e6)；输入 token（prefill）比输出 token 便宜得多，因为 prefill 计算并行度高。"
+      - "多 LoRA 服务：基座共享，LoRA 适配器按请求动态加载；用 Punica/S-LoRA 的分段 GEMM 内核在同一 batch 中处理不同 LoRA。"
+      - "自动扩缩容：基于排队长度、KV 利用率、TTFT 分位数等指标；冷启动的主要开销是加载权重（可用预热实例、权重缓存、快速加载格式）。"
+    questions:
+      - q: 估算用 8×H100 部署一个 70B 模型（FP8）的每百万输出 token 成本。
+        level: 深挖
+        a: |
+          给出思路和数量级，面试中重要的是步骤：
+          1. **显存**：FP8 权重约 70 GB，8 卡共 640 GB，剩余约 500 GB 可用于 KV cache。
+          2. **KV cache**：Llama-3-70B（80 层、8 个 KV 头、head_dim 128）FP8 KV 每 token 约 `2 × 80 × 8 × 128 × 1 B ≈ 160 KB`。平均每个请求 4K token，约 640 MB/请求，因此可同时容纳约 700+ 个请求，实际受调度和碎片限制更少。
+          3. **decode 速度**：每步需要读权重 70 GB + 该 batch 的 KV。8 卡 HBM 总带宽约 `8 × 3.35 TB/s ≈ 27 TB/s`。假设 batch=256，KV 共约 `256 × 640 MB ≈ 164 GB`，每步读取约 234 GB，耗时约 9 ms，考虑效率 50% 约 18 ms/步，即每秒约 `256 / 0.018 ≈ 14K` token。
+          4. **成本**：假设每卡每小时 2–3 美元，8 卡约 20 美元/小时；每小时约 `14K × 3600 ≈ 5 千万` token，约每百万 token 0.4 美元。
+          还需考虑：prefill 占用的时间、实际负载率（平均利用率可能只有 30%–60%）、SLO 对 batch 的限制。最后答案在每百万 token 零点几到一两美元之间都算合理。
+      - q: 如何同时服务成百上千个 LoRA 微调模型？
+        level: 进阶
+        a: |
+          - 共享一份基座权重，LoRA 权重很小（每个几十 MB），放在 CPU 内存或磁盘，按需加载到 GPU 并用 LRU 管理。
+          - 同一个 batch 中包含不同 LoRA 的请求：基座部分正常批量 GEMM，LoRA 部分用分段/分组 GEMM 内核（Punica 的 SGMV、S-LoRA）一次处理多个适配器。
+          - 调度时考虑适配器的加载开销，尽量把相同 LoRA 的请求聚合。
+          - 不同 rank 的 LoRA 需要 kernel 支持或 padding 到统一 rank。
+      - q: 线上发现 P99 TTFT 突然升高，怎么排查？
+        level: 进阶
+        a: |
+          1. **看负载**：请求量是否激增、输入长度分布是否变化（出现超长 prompt）。
+          2. **看排队**：TTFT 包括排队时间和 prefill 时间，确认是排队变长还是 prefill 本身变慢。
+          3. **看 KV 使用率与抢占**：KV 快满时新请求无法被调度，或频繁抢占/重算。
+          4. **看前缀缓存命中率**：prompt 结构变化（例如把时间戳放进 system prompt）会让命中率骤降。
+          5. **看路由与实例状态**：是否有实例故障导致流量集中、负载均衡是否失衡。
+          6. **看 chunked prefill 与 decode 的配比**：调度参数是否被修改。
+          处理：扩容、限流、给超长请求单独的队列或实例、调整调度参数、修复 prompt 结构。

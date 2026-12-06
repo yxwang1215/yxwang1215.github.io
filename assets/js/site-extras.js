@@ -41,6 +41,7 @@
   /* ------------------------------------------------------------------ */
 
   var EXTRA_ENTRIES = [
+    { title: 'LLM 手撕 OJ', url: '/interview/oj/', kind: 'page', text: 'oj online judge 刷题 判题 手撕 softmax attention rope dpo grpo adamw leetcode 代码' },
     { title: '大模型面试复习手册', url: '/interview/', kind: 'page', text: 'interview 面试 八股 面经 llm pretrain posttrain rlhf dpo grpo infra zero fsdp inference kv cache vllm 量化 agent rag 手撕' },
     { title: 'Now · 最近在做什么', url: '/now/', kind: 'page', text: 'now current status working reading 最近 近况' },
     { title: 'Token Pruning Playground', url: '/playground/', kind: 'lab', text: 'token pruning kv cache vit visual tokens 剪枝 演示 playground demo 多模态' },
@@ -207,7 +208,7 @@
     home: '/', about: '/#about-me', works: '/#works', experience: '/#experience', awards: '/#honors-and-awards',
     journal: '/journal/', research: '/research/', journey: '/journey/', memories: '/memories/', now: '/now/',
     tools: '/tools/', tests: '/tests/', resources: '/resources/', navigation: '/navigation/',
-    dog: '/dog/', hogwarts: '/hogwarts/', playground: '/playground/', game: '/play/gpu-queue/', interview: '/interview/'
+    dog: '/dog/', hogwarts: '/hogwarts/', playground: '/playground/', game: '/play/gpu-queue/', interview: '/interview/', oj: '/interview/oj/'
   };
 
   var FORTUNES = [
@@ -272,7 +273,7 @@
           '  whoami | date | fortune | neofetch | nvidia-smi',
           '  pet                summon or dismiss the shiba',
           '  game | playground  the fun bits',
-          '  interview          LLM interview handbook',
+          '  interview | oj     LLM interview handbook / online judge',
           '  clear | exit'
         ].join('\n'));
       },
@@ -346,6 +347,7 @@
       game: function () { go(ROUTES.game); },
       playground: function () { go(ROUTES.playground); },
       interview: function () { go(ROUTES.interview); },
+      oj: function () { go(ROUTES.oj); },
       sudo: function (args) {
         var cmd = args.join(' ');
         if (/rm\s+-rf/.test(cmd)) print('sudo: permission denied. Also, the CephFS thanks you for not doing that.', 'is-err');
@@ -442,29 +444,48 @@
   var PET_OFF_KEY = 'yx-pet-off';
   var PET_SVG = '' +
     '<svg viewBox="0 0 96 72" aria-hidden="true">' +
-    '<g class="yx-pet__tail"><path d="M70 38c10-4 14-14 9-20-4-5-11-2-10 4 1 4 5 4 6 1" fill="none" stroke="#d9873a" stroke-width="7" stroke-linecap="round"/></g>' +
-    '<ellipse cx="48" cy="44" rx="25" ry="15" fill="#e0913f"/>' +
-    '<ellipse cx="42" cy="50" rx="15" ry="8" fill="#fbe9d0"/>' +
-    '<g class="yx-pet__legs" fill="#e0913f">' +
-    '<rect class="yx-pet__leg yx-pet__leg--a" x="30" y="52" width="7" height="14" rx="3.5"/>' +
-    '<rect class="yx-pet__leg yx-pet__leg--b" x="40" y="53" width="7" height="13" rx="3.5"/>' +
-    '<rect class="yx-pet__leg yx-pet__leg--b" x="56" y="52" width="7" height="14" rx="3.5"/>' +
-    '<rect class="yx-pet__leg yx-pet__leg--a" x="64" y="52" width="7" height="14" rx="3.5"/>' +
+    '<defs><linearGradient id="yxpet-fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ee9f50"/><stop offset="1" stop-color="#d3742e"/></linearGradient></defs>' +
+    '<ellipse cx="50" cy="68.6" rx="29" ry="2.6" fill="#3c2814" opacity=".12"/>' +
+    '<g class="yx-pet__tail" stroke-linecap="round" fill="none">' +
+    '<path d="M73 35C78 27 86 24 86 17C86 10 77 9 75 15C73 20 79 23 81 19" stroke="#a65a26" stroke-width="9.6"/>' +
+    '<path d="M73 35C78 27 86 24 86 17C86 10 77 9 75 15C73 20 79 23 81 19" stroke="url(#yxpet-fur)" stroke-width="7.4"/>' +
+    '<path d="M77.5 12.5C75.2 16.5 78.2 21 81 19" stroke="#fbeedd" stroke-width="2.6"/>' +
+    '</g>' +
+    '<g stroke="#a65a26" stroke-width="1.1">' +
+    '<g class="yx-pet__leg yx-pet__leg--b"><rect x="41" y="49" width="7" height="17" rx="3.5" fill="#c86d2c"/><rect x="41" y="60.5" width="7" height="5.5" rx="2.8" fill="#eadcc6" stroke="none"/></g>' +
+    '<g class="yx-pet__leg yx-pet__leg--a"><rect x="70" y="49" width="7" height="17" rx="3.5" fill="#c86d2c"/><rect x="70" y="60.5" width="7" height="5.5" rx="2.8" fill="#eadcc6" stroke="none"/></g>' +
+    '<path d="M34 36C38 30 50 30 60 31C72 32 80 36 80 45C80 53 74 58 64 58L42 58C34 58 30 52 30 45C30 41 31 38 34 36Z" fill="url(#yxpet-fur)"/>' +
+    '</g>' +
+    '<path d="M31 40C29 48 32 56 40 58C38 52 37 45 39 38Z" fill="#fbeedd"/>' +
+    '<path d="M38 55Q52 60.5 69 55.5Q61 58.4 52 58.4Q44 58.4 38 55Z" fill="#fbeedd"/>' +
+    '<g stroke="#a65a26" stroke-width="1.1">' +
+    '<g class="yx-pet__leg yx-pet__leg--a"><rect x="33" y="50" width="7.4" height="16.5" rx="3.7" fill="url(#yxpet-fur)"/><rect x="33" y="60.6" width="7.4" height="5.9" rx="3" fill="#fbeedd"/></g>' +
+    '<g class="yx-pet__leg yx-pet__leg--b"><rect x="61" y="50" width="7.4" height="16.5" rx="3.7" fill="url(#yxpet-fur)"/><rect x="61" y="60.6" width="7.4" height="5.9" rx="3" fill="#fbeedd"/></g>' +
     '</g>' +
     '<g class="yx-pet__head">' +
-    '<path d="M10 16 L16 2 L25 13 Z" fill="#d9873a"/><path d="M13 14 L16 6 L21 13 Z" fill="#f5c8a0"/>' +
-    '<path d="M34 13 L42 2 L45 17 Z" fill="#d9873a"/><path d="M37 13 L42 6 L43 15 Z" fill="#f5c8a0"/>' +
-    '<ellipse cx="27" cy="27" rx="19" ry="16" fill="#e0913f"/>' +
-    '<path d="M11 31c3 9 9 13 16 13s13-4 16-13c-5 3-10 2-16 2s-11 1-16-2z" fill="#fbe9d0"/>' +
-    '<ellipse cx="15" cy="21" rx="3" ry="1.6" fill="#fbe9d0"/><ellipse cx="38" cy="21" rx="3" ry="1.6" fill="#fbe9d0"/>' +
-    '<g class="yx-pet__eyes"><circle cx="19" cy="26" r="2.4" fill="#2b2118"/><circle cx="35" cy="26" r="2.4" fill="#2b2118"/></g>' +
-    '<path class="yx-pet__closed" d="M16.5 26.5q2.5 2 5 0M32.5 26.5q2.5 2 5 0" stroke="#2b2118" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
-    '<ellipse cx="27" cy="32" rx="3.2" ry="2.3" fill="#2b2118"/>' +
-    '<path d="M24 36q3 3 6 0" stroke="#2b2118" stroke-width="1.4" fill="none" stroke-linecap="round"/>' +
-    '<ellipse cx="13" cy="33" rx="3" ry="1.8" fill="#f2a08a" opacity=".7"/><ellipse cx="41" cy="33" rx="3" ry="1.8" fill="#f2a08a" opacity=".7"/>' +
+    '<g stroke="#a65a26" stroke-width="1.1" stroke-linejoin="round">' +
+    '<path d="M9 22C9 14 11 7 14 3C18 5 23 9 26 13Z" fill="url(#yxpet-fur)"/>' +
+    '<path d="M24 13C27 9 32 5 36 3C39 7 41 14 41 22Z" fill="url(#yxpet-fur)"/>' +
+    '<path d="M25 11.5C36 11.5 43 18 43 27C43 30 44.5 32 45 34C42 35 41 38 38 40C34 43 29 43.5 25 43.5C21 43.5 16 43 12 40C9 38 8 35 5 34C5.5 32 7 30 7 27C7 18 14 11.5 25 11.5Z" fill="url(#yxpet-fur)"/>' +
     '</g>' +
-    '<text class="yx-pet__zzz" x="50" y="12" font-size="11" fill="#6657c8">z z</text>' +
-    '</svg>';
+    '<path d="M12.2 17C12.2 12.5 13.4 9.5 14.8 7.2C17.2 8.8 19.6 10.8 21.4 13Z" fill="#f7d4b4"/>' +
+    '<path d="M28.6 13C30.4 10.8 32.8 8.8 35.2 7.2C36.6 9.5 37.8 12.5 37.8 17Z" fill="#f7d4b4"/>' +
+    '<path d="M7.6 30C10 33 12 34.5 17 34C20 33.5 22 30.6 25 30.6C28 30.6 30 33.5 33 34C38 34.5 40 33 42.4 30C43 32 44.5 33 45 34C42 35 41 38 38 40C34 43 29 43.5 25 43.5C21 43.5 16 43 12 40C9 38 8 35 5 34C5.5 33 7 32 7.6 30Z" fill="#fbeedd"/>' +
+    '<ellipse cx="16.6" cy="19.4" rx="2.5" ry="1.4" fill="#fbeedd" transform="rotate(-12 16.6 19.4)"/>' +
+    '<ellipse cx="33.4" cy="19.4" rx="2.5" ry="1.4" fill="#fbeedd" transform="rotate(12 33.4 19.4)"/>' +
+    '<ellipse cx="11.6" cy="32.4" rx="2.8" ry="1.6" fill="#f29a87" opacity=".55"/><ellipse cx="38.4" cy="32.4" rx="2.8" ry="1.6" fill="#f29a87" opacity=".55"/>' +
+    '<g class="yx-pet__eyes"><ellipse cx="17" cy="25.6" rx="2.5" ry="2.9" fill="#2a1d14"/><ellipse cx="33" cy="25.6" rx="2.5" ry="2.9" fill="#2a1d14"/>' +
+    '<circle cx="16.1" cy="24.5" r=".95" fill="#fff"/><circle cx="32.1" cy="24.5" r=".95" fill="#fff"/></g>' +
+    '<path class="yx-pet__closed" d="M14.5 26Q17 28.3 19.5 26M30.5 26Q33 28.3 35.5 26" stroke="#2a1d14" stroke-width="1.5" fill="none" stroke-linecap="round"/>' +
+    '<path class="yx-pet__tongue" d="M23.5 37.2Q25 42 26.5 37.2Z" fill="#ee7a7a"/>' +
+    '<path d="M22.3 31.6Q25 30.2 27.7 31.6Q27.4 34 25 34.6Q22.6 34 22.3 31.6Z" fill="#2a1d14"/>' +
+    '<ellipse cx="24.1" cy="31.7" rx=".9" ry=".45" fill="#fff" opacity=".55"/>' +
+    '<path d="M25 34.6V36.1M22 36Q23.5 38.3 25 36.1Q26.5 38.3 28 36" stroke="#2a1d14" stroke-width="1.25" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M14.5 41.4Q25 47.2 35.5 41.4" stroke="#6657c8" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="25" cy="46.4" r="2.1" fill="#f2c14e" stroke="#c99a2e" stroke-width=".6"/>' +
+    '</g>' +
+    '</svg>' +
+    '<span class="yx-pet__zzz" aria-hidden="true">z<small>z</small></span>';
 
   var PET_LINES = [
     '汪！按 ` 可以打开终端。',
@@ -501,6 +522,7 @@
           state.pats++;
           say(state.pats === 7 ? '你已经摸了我 7 次了，这是一个 lucky number。' : PET_LINES[state.line++ % PET_LINES.length]);
           root.classList.remove('is-happy'); void root.offsetWidth; root.classList.add('is-happy');
+          clearTimeout(state.happyTimer); state.happyTimer = setTimeout(function () { root.classList.remove('is-happy'); }, 1400);
         }, 220);
       });
       dog.addEventListener('dblclick', function (e) {

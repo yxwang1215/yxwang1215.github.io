@@ -274,6 +274,49 @@
   }
   window.addEventListener('hashchange', reveal);
 
+  /* ---------------- PDF export (browser print → Save as PDF) ---------------- */
+
+  function resetFilters() {
+    state = { level: 'all', query: '', undone: false };
+    search.value = '';
+    $$('[data-iv-level]').forEach(function (x) { x.classList.toggle('is-on', x.getAttribute('data-iv-level') === 'all'); });
+    document.querySelector('[data-iv-undone]').checked = false;
+    applyFilters();
+  }
+  function exportPdf(scope) {
+    resetFilters();
+    var html = document.documentElement;
+    var opened = questions.filter(function (q) { return !q.open; });
+    var treeState = $$('[data-iv-tree] li.has-children').map(function (li) { return [li, li.classList.contains('is-open')]; });
+    opened.forEach(function (q) { q.open = true; });
+    $$('[data-iv-tree]').forEach(function (tree) { expandTree(tree, 99); });
+    html.classList.add('iv-printing');
+    var target = null;
+    if (scope !== 'all') {
+      target = document.querySelector('[data-iv-dir="' + scope + '"]');
+      html.classList.add('iv-print-one');
+      target.classList.add('iv-print-target');
+    }
+    var oldTitle = document.title;
+    document.title = '大模型面试复习手册' + (target ? ' - ' + target.querySelector('h2').textContent.trim() : '');
+    var restored = false;
+    function restore() {
+      if (restored) return;
+      restored = true;
+      html.classList.remove('iv-printing', 'iv-print-one');
+      if (target) target.classList.remove('iv-print-target');
+      opened.forEach(function (q) { q.open = false; });
+      treeState.forEach(function (x) { setOpen(x[0], x[1]); });
+      document.title = oldTitle;
+    }
+    window.addEventListener('afterprint', restore, { once: true });
+    setTimeout(function () { window.print(); setTimeout(restore, 1000); }, 50);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-iv-print]');
+    if (b) exportPdf(b.getAttribute('data-iv-print'));
+  });
+
   refreshProgress();
   reveal();
 })();

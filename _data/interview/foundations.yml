@@ -193,3 +193,129 @@ topics:
       - title: Let's build GPT（Karpathy 视频）
         url: https://www.youtube.com/watch?v=kCc8FmEb1nY
         type: 视频
+
+  - id: attention-deep
+    title: 注意力进阶追问
+    points:
+      - "attention sink：大量注意力集中在第一个 token（或若干个固定 token）上，因为 softmax 必须把概率分出去，模型学会把“无处可去”的注意力放到一个固定位置。StreamingLLM 据此保留开头几个 token + 最近窗口。"
+      - "推理时只缓存 K/V 不缓存 Q：每一步只有新 token 的 q 需要与所有历史 k 做点积，历史 q 之后不会再被用到。"
+      - "线性注意力把 `softmax(qkᵀ)` 换成 `φ(q)φ(k)ᵀ`，利用结合律先算 `Σ φ(k)vᵀ`，得到 `O(n·d²)` 复杂度和固定大小的循环状态。"
+      - "SSM（Mamba）用输入相关的状态转移（选择性扫描）建模序列，推理状态大小固定、无 KV cache；短板是精确检索/复制长距离信息，因此常与少量全注意力层混合。"
+    questions:
+      - q: 什么是 attention sink？对推理系统有什么影响？
+        level: 进阶
+        a: |
+          观察：训练好的 LLM 中，很多头会把大量注意力分配给序列第一个 token（即使它语义上不重要）。原因是 softmax 的概率和必须为 1，当一个头在当前位置“不需要看任何东西”时，需要一个稳定的垃圾桶位置；第一个 token 对所有后续 token 都可见，自然成为 sink。
+          影响：
+          - 做滑动窗口 KV 淘汰时，如果把开头 token 也丢掉，困惑度会急剧上升。StreamingLLM 保留开头 4 个 token + 最近窗口即可稳定生成很长的序列。
+          - 量化时 sink token 往往伴随巨大的激活值（massive activations），需要特殊处理。
+          - 一些模型在训练时显式加入可学习的 sink token 或在 softmax 分母加 1（off-by-one softmax / gated attention），以减少这种现象。
+      - q: 为什么推理时缓存 K 和 V，而不缓存 Q？
+        level: 基础
+        a: |
+          因果注意力中，第 t 步的输出只依赖 `q_t` 与 `k_1..k_t`、`v_1..v_t`。生成第 t+1 个 token 时，需要的是新的 `q_{t+1}`，以及全部历史 K/V；历史的 `q_1..q_t` 不会再参与任何计算。因此缓存 K/V 可以避免重复计算历史 token 的投影，而缓存 Q 没有用。
+      - q: 线性注意力为什么能做到 O(n)？代价是什么？
+        level: 深挖
+        a: |
+          softmax 注意力 `softmax(QKᵀ)V` 必须先算 `n×n` 矩阵。线性注意力用特征映射替换核函数：`Attn(Q,K,V) = φ(Q)(φ(K)ᵀV) / φ(Q)(φ(K)ᵀ1)`。利用结合律先算 `φ(K)ᵀV`（`d×d`），总复杂度 `O(n·d²)`。
+          因果情况下可写成循环：`S_t = S_{t-1} + φ(k_t)v_tᵀ`，`o_t = φ(q_t)S_t / (φ(q_t)z_t)`，推理状态大小固定（像 RNN）。
+          代价：
+          - 状态容量有限，难以精确检索远处的某个 token（关联召回、复制任务差）。
+          - 早期线性注意力没有遗忘机制，状态会被旧信息淹没；后续工作加入衰减/门控（RetNet、GLA、Mamba2、DeltaNet 的 delta 规则更新）。
+          - 实际训练效率依赖分块并行算法（chunkwise），朴素的循环实现无法利用 Tensor Core。
+          因此当前主流做法是混合架构：大部分层用线性注意力/SSM，少量层保留全注意力。
+      - q: Mamba 和 Transformer 的核心区别？
+        level: 进阶
+        a: |
+          - 计算形式：Transformer 用注意力显式访问全部历史（KV cache 随长度线性增长）；Mamba 是选择性状态空间模型，把历史压缩到固定大小的隐状态里，推理每步 `O(1)`。
+          - “选择性”：Mamba 的状态转移参数（Δ、B、C）依赖当前输入，可以决定记住或忽略什么，解决了传统 SSM（如 S4）线性时不变、无法按内容选择的问题。
+          - 训练：用并行扫描（Mamba1）或分块矩阵形式（Mamba2，与线性注意力建立对偶关系）高效训练。
+          - 弱点：精确的长距离检索和上下文学习不如注意力；所以 Jamba、部分 Qwen/Nemotron 混合模型采用“多数 Mamba/线性层 + 少数注意力层”。
+      - q: 多头注意力里，头数越多越好吗？head_dim 怎么选？
+        level: 进阶
+        a: |
+          不是。在 `d_model` 固定时，头数越多每个头的维度 `d/h` 越小，单头表达能力下降（低秩瓶颈：每个头的注意力矩阵秩不超过 head_dim）。实践中 head_dim 常取 64 或 128，128 对 Tensor Core 和 FlashAttention 更友好。
+          有研究表明训练后很多头可以剪掉而性能变化不大，说明存在冗余；但训练时多头有助于优化。GQA/MLA 进一步在 KV 侧共享以降低推理成本，Q 头数一般保持不变。
+
+  - id: decoding
+    title: 训练目标、解码与评估指标
+    points:
+      - "teacher forcing：训练时每个位置都以真实前缀为条件，可并行；推理时以自身生成为条件，存在 exposure bias。"
+      - "困惑度 `PPL = exp(-1/N Σ log p(x_i | x_<i))`；不同 tokenizer 的 PPL 不可直接比较，可换算为 bits-per-byte。"
+      - "temperature 作用在 logits 上：`softmax(z/T)`；T→0 退化为 greedy，T>1 分布更平。"
+      - "top-k 截断固定个数；top-p 截断累计概率达到 p 的最小集合；min-p 保留概率不低于 `p_min · p_max` 的 token，随置信度自适应。"
+    questions:
+      - q: temperature=0 时输出一定确定吗？
+        level: 进阶
+        a: |
+          理论上 greedy 是确定的，但实际推理服务中常常不完全确定：
+          - 浮点加法不满足结合律，不同 batch 组成、不同 kernel（split-K、不同并行度）会改变累加顺序，导致 logits 有微小差异；两个 token 的 logits 很接近时，argmax 会翻转，之后整个序列分叉。
+          - continuous batching 让同一个请求在不同时间与不同请求拼 batch，数值路径不同。
+          - MoE 中 token 的路由也可能因为数值差异而改变。
+          要做到严格可复现，需要 batch 不变（batch-invariant）的 kernel、固定并行配置，代价是性能。
+      - q: 为什么 beam search 在开放式生成中效果差？
+        level: 进阶
+        a: |
+          - beam search 寻找高概率序列，而人类文本并不是最高概率的文本；高概率序列往往短、泛、重复（“likelihood trap”）。
+          - 容易陷入重复循环：一旦重复片段出现，模型对继续重复的概率估计更高。
+          - 多样性低，多个 beam 往往只在末尾几个词不同。
+          因此对话、创作等开放生成用采样（temperature + top-p/min-p）；翻译、摘要、ASR 等有明确目标的任务 beam search 仍然有效。
+      - q: 重复惩罚（repetition penalty）是怎么实现的？有什么问题？
+        level: 基础
+        a: |
+          常见实现（CTRL 风格）：对已经出现过的 token，若 logit > 0 则除以惩罚系数 θ，若 logit < 0 则乘以 θ，使其概率降低。另一类是 OpenAI 风格的 frequency penalty（按出现次数线性减）和 presence penalty（出现过就减一个常数）。
+          问题：对必须重复的内容（代码中的变量名、专有名词、数学符号）也会惩罚，导致输出错误；系数过大会让模型刻意换词、语义变差。根本上，重复更多是训练数据和长度泛化问题，惩罚只是推理期补丁。
+      - q: 什么是 exposure bias？有什么缓解办法？
+        level: 进阶
+        a: |
+          训练时模型总是看到真实前缀（teacher forcing），推理时看到的是自己生成的前缀；一旦早期生成出错，后续输入分布与训练分布不一致，错误会累积。
+          缓解：scheduled sampling（训练时以一定概率用模型自己的预测作为输入）、序列级训练（RL、MRT）、在线蒸馏（on-policy distillation：在学生自己生成的序列上让教师打分）。现代 LLM 中，RLHF/RLVR 和 on-policy 蒸馏本质上都在训练模型自己的分布，因此部分缓解了这个问题。
+      - q: 交叉熵损失、困惑度、bits-per-byte 之间是什么关系？
+        level: 基础
+        a: |
+          - 每 token 平均交叉熵 `H = -1/N Σ log p(x_i | x_<i)`（以 e 为底，单位 nats）。
+          - 困惑度 `PPL = exp(H)`，可以理解为模型在每一步平均“犹豫”于多少个等可能的候选。
+          - bits-per-byte：`BPB = H_total / (ln 2 · 字节数)`，其中 `H_total = N·H`。BPB 与分词无关，可用于比较不同 tokenizer 的模型；PPL 只能在同一 tokenizer 下比较。
+
+  - id: arch-compare
+    title: 经典模型结构对比
+    points:
+      - "GPT-2：Pre-LN、可学习绝对位置、GeLU、tied embedding。"
+      - "Llama：RMSNorm（Pre-Norm）、RoPE、SwiGLU、无 bias；Llama 2-70B 起用 GQA；Llama 3 用 128K 词表（tiktoken BPE）和 GQA 全系。"
+      - "Qwen2/2.5：QKV 投影带 bias、GQA、15 万级词表；Qwen3：去掉 QKV bias，引入 QK-Norm，提供稠密与 MoE 版本，支持思考/非思考模式。"
+      - "DeepSeek-V3：MLA + DeepSeekMoE（1 个共享专家 + 256 个路由专家，每 token 激活 8 个），无辅助损失负载均衡，MTP 训练目标，FP8 混合精度训练；671B 总参数、约 37B 激活。"
+    questions:
+      - q: 对比 Llama 和原始 Transformer（GPT-2）的结构改动，各自为了解决什么？
+        level: 基础
+        a: |
+          | 改动 | 原因 |
+          |---|---|
+          | Post-LN → Pre-Norm（RMSNorm） | 深层训练稳定，可以不用长 warmup；RMSNorm 计算更省 |
+          | 绝对位置 → RoPE | 相对位置建模，具备一定外推能力，并可用 PI/YaRN 扩展长度 |
+          | GeLU FFN → SwiGLU | 门控带来更好的效果（同参数量下），中间维调为约 `8d/3` 保持参数量 |
+          | 去掉所有 bias | 稳定性略好、参数更少、对效果影响很小 |
+          | MHA → GQA | 减少 KV cache，提升推理吞吐 |
+          | 更大的词表 | 提高多语言与代码的压缩率 |
+      - q: DeepSeek-V3 的架构有哪些关键设计？
+        level: 进阶
+        a: |
+          - **MLA**：KV 低秩联合压缩，只缓存 latent 和一个共享的 RoPE key，KV cache 远小于 GQA。
+          - **DeepSeekMoE**：细粒度专家（更多、更小的专家）+ 共享专家（捕获通用知识，减少路由专家之间的冗余）。
+          - **无辅助损失负载均衡**：给每个专家一个偏置项，只用于 top-k 选择、不进入门控权重；根据专家负载动态调整偏置（过载减、欠载加），避免辅助损失干扰主目标。另外保留一个很小的序列级平衡损失。
+          - **Node-limited routing**：每个 token 最多路由到 4 个节点，控制跨节点通信。
+          - **MTP**：额外的顺序预测模块预测后续 token，增强训练信号；推理时可作为投机解码的草稿。
+          - **训练系统**：FP8 混合精度（细粒度 tile/block 缩放）、DualPipe 流水线、跨节点 all-to-all 的计算通信重叠。
+      - q: 精确计算 Llama-2-7B 的参数量。
+        level: 进阶
+        a: |
+          配置：`d=4096`，`L=32`，FFN 中间维 `11008`，词表 `V=32000`，MHA（32 头），embedding 与 lm_head 不共享。
+          - 每层注意力：`4·d² = 4 × 4096² ≈ 67.1M`
+          - 每层 FFN（SwiGLU 三个矩阵）：`3 × 4096 × 11008 ≈ 135.3M`
+          - 每层 RMSNorm：`2 × 4096`（可忽略）
+          - 每层合计 ≈ 202.4M，32 层 ≈ 6.48B
+          - embedding + lm_head：`2 × 32000 × 4096 ≈ 262M`
+          - 总计 ≈ 6.74B，与官方的 6.7B 一致。FFN 约占非 embedding 参数的 2/3。
+      - q: Qwen3 相比 Qwen2.5 在结构上改了什么？
+        level: 进阶
+        a: |
+          根据 Qwen3 技术报告：去掉了 QKV 投影的 bias，在注意力中加入 QK-Norm 以提升训练稳定性；继续使用 GQA、SwiGLU、RoPE、RMSNorm（Pre-Norm）。MoE 版本使用细粒度专家且不再使用共享专家，并采用全局 batch 的负载均衡损失。训练流程上把思考与非思考模式融合进同一个模型，用 chat template 中的开关控制。

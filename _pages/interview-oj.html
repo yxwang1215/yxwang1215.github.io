@@ -1,0 +1,70 @@
+---
+permalink: /interview/oj/
+title: "LLM 手撕 OJ"
+excerpt: "在浏览器里写代码、自动判题：softmax、注意力、RoPE、DPO、GRPO、AdamW、投机解码等大模型面试手撕题。"
+description: "In-browser online judge for LLM interview coding questions, powered by Pyodide."
+author_profile: false
+wide: true
+page_class: "oj-page"
+extra_css:
+  - /assets/css/oj.css?v=20261206-oj-v1
+extra_js:
+  - /assets/js/oj.js?v=20261206-oj-v1
+---
+{%- assign probs = site.data.interview.oj -%}
+<header class="oj-hero">
+  <p class="oj-hero__eyebrow"><a href="{{ '/interview/' | relative_url }}">← 大模型面试复习手册</a></p>
+  <h1>LLM 手撕 OJ</h1>
+  <p class="oj-hero__lead">
+    {{ probs.size }} 道大模型面试高频手撕题。代码在你的浏览器里运行（Pyodide + NumPy），提交后立刻判题，不经过任何服务器。
+    首次运行要加载 Python 运行环境（约 10 MB），之后会快很多。做题进度和代码都保存在本地浏览器。
+  </p>
+  <p class="oj-hero__stats"><b data-oj-solved>0</b> / {{ probs.size }} 已通过</p>
+</header>
+
+<div class="oj-app">
+  <aside class="oj-list" aria-label="题目列表">
+    <div class="oj-tags" role="group" aria-label="按类别筛选">
+      <button type="button" class="oj-tag is-on" data-oj-tag="all">全部</button>
+      {%- assign tags = probs | map: "tag" | uniq -%}
+      {%- for t in tags -%}<button type="button" class="oj-tag" data-oj-tag="{{ t }}">{{ t }}</button>{%- endfor -%}
+    </div>
+    <ol class="oj-items">
+      {%- for p in probs -%}
+      <li><a href="#{{ p.id }}" data-oj-item="{{ p.id }}" data-tag="{{ p.tag }}"><span class="oj-dot" aria-hidden="true"></span><span class="oj-item__title">{{ p.title }}</span><span class="oj-lv oj-lv--{{ p.level }}">{{ p.level }}</span></a></li>
+      {%- endfor -%}
+    </ol>
+  </aside>
+
+  <section class="oj-main">
+    <div class="oj-problem">
+      <div class="oj-problem__meta"><span class="oj-lv" data-oj-level></span><span class="oj-chip" data-oj-tagname></span></div>
+      <h2 data-oj-title></h2>
+      <div class="oj-desc" data-oj-desc></div>
+    </div>
+
+    <div class="oj-work">
+      <div class="oj-editor">
+        <div class="oj-gutter" aria-hidden="true" data-oj-gutter></div>
+        <textarea data-oj-code spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="代码编辑器"></textarea>
+      </div>
+      <div class="oj-actions">
+        <button type="button" class="oj-btn oj-btn--run" data-oj-run>运行测试 <kbd>Ctrl/⌘ + Enter</kbd></button>
+        <button type="button" class="oj-btn" data-oj-reset>重置代码</button>
+        <button type="button" class="oj-btn" data-oj-solution>参考解</button>
+        <span class="oj-status" data-oj-status></span>
+      </div>
+      <div class="oj-results" data-oj-results aria-live="polite"></div>
+      <div class="oj-solution" data-oj-solution-box hidden>
+        <div class="oj-solution__head"><b>参考解</b><button type="button" class="oj-btn" data-oj-copy>复制到编辑器</button></div>
+        <pre><code data-oj-solution-code></code></pre>
+      </div>
+    </div>
+  </section>
+</div>
+
+{%- for p in probs -%}
+<template id="oj-desc-{{ p.id }}">{{ p.desc | markdownify }}</template>
+{%- endfor -%}
+<script type="application/json" id="oj-data">{{ probs | jsonify }}</script>
+<script>window.OJ_CONFIG = { worker: "{{ '/assets/js/oj-worker.js' | relative_url }}?v=20261206-oj-v1", harness: "{{ '/assets/oj/harness.py' | relative_url }}?v=20261206-oj-v1" };</script>

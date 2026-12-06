@@ -227,3 +227,101 @@ topics:
       - title: srush/GPU-Puzzles（CUDA 入门谜题）
         url: https://github.com/srush/GPU-Puzzles
         type: 代码
+
+  - id: comm
+    title: 集合通信与网络
+    points:
+      - "α–β 模型：传输 n 字节耗时 `α + n/β`，α 为启动延迟，β 为带宽。小消息受 α 主导（适合 tree），大消息受带宽主导（适合 ring）。"
+      - "ring all-reduce：每个 rank 发送和接收 `2(p−1)/p · n` 字节，与 rank 数几乎无关，带宽最优；但延迟项 `2(p−1)α` 随 p 线性增长。"
+      - "all-to-all：每个 rank 向其他每个 rank 发送不同数据，是 MoE EP 和 Ulysses 的核心原语，跨节点时受限于机间带宽且对拥塞敏感。"
+      - "带宽量级：H100 NVLink 单卡双向 900 GB/s；机间常见每卡 400 Gb/s（约 50 GB/s）的 IB/RoCE，相差一个数量级以上，因此 TP/EP 尽量放在机内。"
+    questions:
+      - q: all-reduce、reduce-scatter、all-gather 之间是什么关系？分别用在哪里？
+        level: 基础
+        a: |
+          - **reduce-scatter**：对所有 rank 的数据求和，每个 rank 只拿到结果的 1/p 分片。
+          - **all-gather**：每个 rank 贡献一个分片，最后所有 rank 拿到完整数据。
+          - **all-reduce = reduce-scatter + all-gather**，每个 rank 得到完整的求和结果。
+          用途：DDP 梯度同步用 all-reduce；ZeRO-2 用 reduce-scatter 同步梯度分片；ZeRO-3/FSDP 前向和反向前 all-gather 参数，反向后 reduce-scatter 梯度；Megatron SP 把 TP 的 all-reduce 拆成 reduce-scatter + all-gather 以便切分激活。
+      - q: 估算一个 7B 模型在 64 卡 DDP 下每步梯度 all-reduce 的通信时间。
+        level: 进阶
+        a: |
+          - BF16 梯度：`7e9 × 2 B = 14 GB`。
+          - ring all-reduce 每卡收发约 `2 × (p−1)/p × 14 GB ≈ 28 GB`。
+          - 64 卡跨 8 机，瓶颈在机间：每卡约 50 GB/s（400 Gb/s 网卡），则约 `28 / 50 ≈ 0.56 s`；实际有效带宽常为峰值的 70%–80%，约 0.7–0.8 s。
+          - 用分层 all-reduce（机内 NVLink reduce-scatter → 机间 all-reduce 1/8 数据 → 机内 all-gather）可以把跨机数据量降到 1/8。
+          结论：若每步计算时间只有 1–2 秒，通信必须与反向重叠（DDP 分桶），否则 MFU 会显著下降。
+      - q: tree all-reduce 和 ring all-reduce 怎么选？
+        level: 进阶
+        a: |
+          - ring：带宽最优（每 rank 传 `2(p−1)/p·n`），延迟 `O(p)`，适合大消息、rank 数不太多。
+          - tree（如 NCCL 的 double binary tree）：延迟 `O(log p)`，带宽利用略低，适合小消息、大规模 rank。
+          NCCL 会根据消息大小和拓扑自动选择算法（也可以用 `NCCL_ALGO` 指定）。万卡规模下 ring 的延迟项变大，通常采用分层方案或 tree，以及交换机内归约（SHARP/NVLS）。
+      - q: 计算通信重叠有哪些常见手段？
+        level: 进阶
+        a: |
+          - **DDP 分桶**：反向时某个桶的梯度一算完就启动 all-reduce，与后续层的反向计算并行。
+          - **FSDP 预取**：在计算第 i 层时提前 all-gather 第 i+1 层的参数。
+          - **TP 通信重叠**：把 GEMM 拆成小块，边算边发（Megatron 的 tp-comm-overlap、userbuffers）。
+          - **MoE all-to-all 重叠**：把 micro-batch 拆成两份交替计算和通信（DeepSeek 的 DualPipe、双 micro-batch overlap）。
+          - **流水线并行**：send/recv 与计算异步进行。
+          注意通信 kernel 也会占用 SM，过多重叠可能拖慢计算，需要限制通信使用的 SM 数（如 DeepEP 的做法）。
+
+  - id: kernel
+    title: 算子、Kernel 与 GPU 编程
+    points:
+      - "CUDA 层次：grid → block → warp（32 线程）→ thread；block 内线程共享 shared memory，可同步。"
+      - "性能关键：合并访存（相邻线程访问相邻地址）、用 shared memory 做 tiling 复用数据、避免 bank conflict、足够的 occupancy 隐藏延迟、减少分支发散。"
+      - "Triton：以 block 为单位编程，编译器负责线程级映射、内存合并和部分 shared memory 管理，写融合算子比 CUDA 快得多。"
+      - "kernel 融合的收益来自减少 HBM 读写和 kernel launch 开销；访存密集的逐元素算子（norm、激活、RoPE、残差加）最适合融合。"
+    questions:
+      - q: online softmax 是什么？为什么 FlashAttention 需要它？
+        level: 进阶
+        a: |
+          普通 softmax 需要三遍扫描：求最大值、求指数和、归一化。online softmax 在一遍扫描中维护当前最大值 `m` 和归一化分母 `l`：遇到新块时
+          `m_new = max(m, m_blk)`，`l_new = l·e^{m−m_new} + l_blk·e^{m_blk−m_new}`，
+          并用同样的缩放因子修正已经累加的输出 `O`。
+          FlashAttention 按块处理 K/V，每次只在 SRAM 中保留一块注意力分数，不能先得到整行的最大值；online softmax 让它可以逐块累加、最后统一归一化，从而无需把 `n×n` 矩阵写回 HBM。
+      - q: 什么是 bank conflict？怎么避免？
+        level: 深挖
+        a: |
+          shared memory 被分为 32 个 bank（每个 4 字节宽）。同一 warp 内多个线程同时访问同一 bank 的不同地址时，访问被串行化，就是 bank conflict。
+          典型场景：矩阵转置时按列读取 shared memory，步长为 32 的整数倍，所有线程落在同一 bank。
+          避免方法：padding（把 shared 数组声明为 `[32][33]`）、swizzle（对地址做异或重排，CUTLASS/Triton 常用）、调整访问模式使相邻线程访问相邻地址。
+      - q: 为什么交叉熵常常需要专门的融合/分块实现？
+        level: 进阶
+        a: |
+          logits 的大小是 `batch × seq × vocab`。例如 batch×seq = 32K token、词表 152K、FP32 时 logits 约 `32K × 152K × 4 B ≈ 20 GB`，加上 softmax 的中间结果和梯度，显存会翻倍，常常是训练中最大的单个张量。
+          优化：
+          - 分块计算：按 token 分块计算 logits → loss → 梯度，不物化完整 logits（Liger Kernel 的 fused linear cross entropy、Apple 的 Cut Cross-Entropy）。
+          - 在前向时就计算出 logits 的梯度（`softmax − onehot`），直接用于反向，避免保存 logits。
+          注意：分块实现中如果把每块的 FP32 logits 留在 autograd 图里，显存并不会下降，需要手动计算梯度或使用自定义 autograd Function。
+      - q: Triton 和 CUDA 怎么选？
+        level: 基础
+        a: |
+          - **Triton**：Python 语法、block 级编程，自动处理访存合并和线程映射，开发效率高；融合逐元素/归约算子、FlashAttention 类算子能达到接近手写的性能。缺点是对底层控制有限（warp 专业化、精细的 shared memory 管理、最新硬件特性支持较晚）。
+          - **CUDA/CUTLASS/CuTe**：完全控制，能用上 TMA、WGMMA、warp specialization 等 Hopper/Blackwell 特性，适合极致优化的 GEMM、注意力 kernel；开发和调试成本高。
+          实践：先用 Triton 快速实现和验证，性能关键且 Triton 达不到时再用 CUDA。
+
+  - id: rl-sys
+    title: RL 训练系统
+    points:
+      - "RL 训练包含 rollout（生成，推理引擎）、奖励计算、参考模型/价值模型前向、策略更新（训练引擎）多个阶段，负载特征完全不同。"
+      - "共置（colocate）：所有模型共享同一批 GPU，按阶段切换（需要卸载/加载权重和 KV cache）；分离（disaggregate）：生成和训练用不同 GPU，需要权重同步，可以流水/异步。"
+      - "权重同步：训练后的参数需要更新到推理引擎；同机可通过 CUDA IPC，跨机用 NCCL 广播；参数的分片格式在训练（FSDP/Megatron）与推理（TP）间需要重排。"
+      - "长尾问题：一个 batch 中少数超长回答拖慢整批 rollout；解决方法有部分 rollout（超长的留到下一轮继续）、异步 RL、动态 batch。"
+    questions:
+      - q: RL 训练中 rollout 的长尾问题怎么解决？
+        level: 进阶
+        a: |
+          同步 RL 中，一步训练要等 batch 中最长的回答生成完，大部分 GPU 在等待少数长序列。
+          - **部分 rollout（partial rollout）**：设置每轮生成长度上限，未完成的序列保存状态，下一轮继续生成（Kimi k1.5 的做法）。
+          - **异步 RL**：生成与训练解耦，训练使用稍旧策略生成的样本，配合重要性采样修正或限制陈旧程度（AReaL 等）。
+          - **过量采样**：发出多于所需的请求，先完成的先用（需注意引入偏向短回答的偏差）。
+          - **动态 batching/负载均衡**：按预测长度分配请求到不同推理实例。
+      - q: colocate 和分离部署在 RL 训练中各有什么优缺点？
+        level: 深挖
+        a: |
+          - **colocate**（verl 默认、OpenRLHF 混合引擎）：同一组 GPU 依次执行生成和训练。优点是 GPU 不空闲、无跨机权重传输；缺点是阶段切换需要卸载/重载显存（权重、优化器状态、KV cache），并且生成和训练只能使用同一种并行配置规模，无法独立扩缩。
+          - **分离**：生成集群与训练集群独立。优点是两边可以独立选择并行度和硬件、可以流水线化/异步化；缺点是需要跨机权重同步，同步 RL 下一方工作时另一方空闲，资源利用率依赖异步程度。
+          当前趋势：大规模 Agentic RL 更多采用分离 + 异步，以应对长时间、多轮交互的 rollout。
