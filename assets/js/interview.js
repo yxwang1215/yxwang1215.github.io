@@ -350,8 +350,8 @@
   var nav = document.querySelector('.iv-nav');
   var navDirs = $$('[data-iv-nav-li]');
 
-  // Knowledge-tree nodes (level 1 and level 2) become a third and fourth nav level
-  // under each direction's "知识树" entry.
+  // Deeper nav levels: under each direction's "知识树" entry, every level of the tree
+  // (nodes → sub-nodes → leaves); under each topic, its questions.
   function nodeText(li) {
     var s = '';
     li.childNodes.forEach(function (n) {
@@ -360,40 +360,53 @@
     });
     return s.replace(/\s+/g, ' ').trim();
   }
-  function navItem(li) {
+  function navItem(el, text) {
     var item = document.createElement('li');
     var a = document.createElement('a');
-    a.href = '#' + li.id;
-    a.textContent = nodeText(li);
-    a.title = a.textContent;
+    a.href = '#' + el.id;
+    a.textContent = text;
+    a.title = text;
     item.appendChild(a);
     return item;
   }
-  var treeNodes = {};         // "<dir>-tree" → [{el, kids: [el...]}]
+  var kidsOf = {};            // section id or node id → [{el, kids}]
+  function treeLevel(ul, prefix, navOl) {
+    return $$(':scope > li', ul).map(function (li, i) {
+      li.id = li.id || prefix + '-' + (i + 1);
+      var item = navItem(li, nodeText(li)), kids = [];
+      var sub = li.querySelector(':scope > ul');
+      if (sub) {
+        var ol = document.createElement('ol');
+        kids = treeLevel(sub, li.id, ol);
+        item.appendChild(ol);
+      }
+      navOl.appendChild(item);
+      return { el: li, kids: kids };
+    });
+  }
   $$('[data-iv-tree]').forEach(function (tree) {
     var dir = tree.getAttribute('data-iv-tree');
     var entry = nav && nav.querySelector('a[href="#' + dir + '-tree"]');
-    if (!entry) return;
-    var ol0 = document.createElement('ol');
-    ol0.className = 'iv-nav__tree';
-    var list = treeNodes[dir + '-tree'] = [];
-    $$(':scope > ul > li', tree).forEach(function (li0, i) {
-      li0.id = li0.id || dir + '-n' + (i + 1);
-      var item0 = navItem(li0), kids = [];
-      var subs = $$(':scope > ul > li', li0);
-      if (subs.length) {
-        var ol1 = document.createElement('ol');
-        subs.forEach(function (li1, j) {
-          li1.id = li1.id || li0.id + '-' + (j + 1);
-          ol1.appendChild(navItem(li1));
-          kids.push(li1);
-        });
-        item0.appendChild(ol1);
-      }
-      ol0.appendChild(item0);
-      list.push({ el: li0, kids: kids });
+    var root = tree.querySelector(':scope > ul');
+    if (!entry || !root) return;
+    var ol = document.createElement('ol');
+    ol.className = 'iv-nav__tree';
+    kidsOf[dir + '-tree'] = treeLevel(root, dir + '-n', ol);
+    entry.parentNode.appendChild(ol);
+  });
+  $$('[data-iv-topic]').forEach(function (topic) {
+    var entry = nav && nav.querySelector('a[href="#' + topic.id + '"]');
+    var qs = $$('[data-iv-q]', topic);
+    if (!entry || !qs.length) return;
+    var ol = document.createElement('ol');
+    ol.className = 'iv-nav__tree iv-nav__qs';
+    kidsOf[topic.id] = qs.map(function (q) {
+      q.id = q.id || 'q-' + q.getAttribute('data-iv-q');
+      var t = q.querySelector('.iv-q__text');
+      ol.appendChild(navItem(q, t ? t.textContent.trim() : q.id));
+      return { el: q, kids: [] };
     });
-    entry.parentNode.appendChild(ol0);
+    entry.parentNode.appendChild(ol);
   });
 
   var topLinks = {};
@@ -448,21 +461,16 @@
     }
     return hit;
   }
-  function chainFor(top, sub, n0, n1) {
-    return [top && topLinks[top.id], sub && subLinks[sub.id], n0 && nodeLinks[n0.id], n1 && nodeLinks[n1.id]]
-      .filter(Boolean);
-  }
   function spy() {
     var line = readingLine();
     var top = lastPassed(tops, line), sub = top ? lastPassed(subsOf[top.id], line) : null;
-    var n0 = null, n1 = null;
-    var nodes = sub && treeNodes[sub.id];
-    if (nodes) {
-      var hit = lastPassed(nodes.map(function (x) { return x.el; }), line);
-      if (hit) {
-        n0 = hit;
-        n1 = lastPassed(nodes.filter(function (x) { return x.el === hit; })[0].kids, line);
-      }
+    var path = [];
+    var list = sub && kidsOf[sub.id];
+    while (list && list.length) {
+      var hit = lastPassed(list.map(function (x) { return x.el; }), line);
+      if (!hit) break;
+      path.push(hit);
+      list = list.filter(function (x) { return x.el === hit; })[0].kids;
     }
     // A link you just clicked stays current until you scroll by hand (the last
     // topics on the page can never reach the reading line on their own).
@@ -471,14 +479,12 @@
       if (r.top < innerHeight && r.bottom > 0) {
         top = tops.filter(function (s) { return s.contains(pinned); })[0] || top;
         sub = (top && subsOf[top.id] || []).filter(function (s) { return s.contains(pinned); })[0] || null;
-        n0 = n1 = null;
-        if (nodeLinks[pinned.id]) {
-          var up = pinned.parentElement && pinned.parentElement.closest('li');
-          if (up && nodeLinks[up.id]) { n0 = up; n1 = pinned; } else n0 = pinned;
-        }
+        path = [];
+        for (var p = pinned; p && p !== sub; p = p.parentElement) if (p.id && nodeLinks[p.id]) path.unshift(p);
       } else pinned = null;
     }
-    var next = chainFor(top, sub, n0, n1);
+    var next = [top && topLinks[top.id], sub && subLinks[sub.id]]
+      .concat(path.map(function (el) { return nodeLinks[el.id]; })).filter(Boolean);
     var key = next.map(function (a) { return a.getAttribute('href'); }).join(' ');
     if (key === activeKey) return;
     if ((chain[0] || null) !== (next[0] || null)) override = {};
@@ -530,6 +536,7 @@
           p = p.parentElement;
         }
       }
+      if (pinned && pinned.matches('details[data-iv-q]')) pinned.open = true;
       setTimeout(spy, 60);
     }
   });

@@ -118,6 +118,8 @@
 .iv-nav__tree { margin-left: .1rem; }
 .iv-nav__tree a { display: block; font-size: .76rem; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .iv-nav__tree ol a { font-size: .72rem; }
+.iv-nav__tree ol { padding-left: .55rem; }
+.iv-nav__tree ol ol a { font-size: .7rem; }
 
 /* Back to top */
 .iv-top { position: fixed; right: 1.4rem; bottom: 1.6rem; z-index: 950; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 1px solid var(--iv-line); background: rgba(255, 255, 255, .95); color: var(--iv-ink); box-shadow: 0 6px 20px rgba(32, 35, 43, .14); cursor: pointer; display: grid; place-items: center; font-size: 1.15rem; line-height: 1; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .2s, transform .2s, color .15s, border-color .15s; }
