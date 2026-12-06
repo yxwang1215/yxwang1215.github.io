@@ -132,6 +132,9 @@ extra_js:
       {%- for t in d.topics -%}
       <article class="iv-topic" id="{{ d.id }}-{{ t.id }}" data-iv-topic>
         <h3>{{ t.title }}</h3>
+        {%- assign tn = site.data.interview.notes[d.id][t.id] -%}
+        {%- if tn -%}{%- include interview-notes.html n=tn -%}{%- endif -%}
+        {%- if t.points -%}<p class="iv-sub">要点速记</p>{%- endif -%}
         {%- if t.points -%}
         <ul class="iv-points">{% for p in t.points %}<li>{{ p | markdownify | remove: '<p>' | remove: '</p>' }}</li>{% endfor %}</ul>
         {%- endif -%}
