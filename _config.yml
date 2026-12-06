@@ -137,6 +137,9 @@ collections:
   diary:
     output: true
     permalink: /journal/:name/
+  learn:
+    output: true
+    permalink: /interview/learn/:path/
 
 
 # Defaults
@@ -156,6 +159,18 @@ defaults:
     values:
       layout: diary
       author_profile: false
+
+  # _learn / handbook tutorials
+  - scope:
+      path: ""
+      type: learn
+    values:
+      layout: tutorial
+      author_profile: false
+      wide: true
+      page_class: "learn-page"
+      extra_css:
+        - /assets/css/learn.css?v=20261206-ln1
 
 
 # Sass/SCSS

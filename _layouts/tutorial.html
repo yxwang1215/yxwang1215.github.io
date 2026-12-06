@@ -1,0 +1,61 @@
+---
+layout: default
+---
+{%- assign d = site.data.interview[page.dir] -%}
+{%- assign siblings = site.learn | where: "dir", page.dir | sort: "order" -%}
+{%- assign prev = nil -%}{%- assign next = nil -%}{%- assign found = false -%}
+{%- for s in siblings -%}
+  {%- if found and next == nil -%}{%- assign next = s -%}{%- endif -%}
+  {%- if s.url == page.url -%}{%- assign found = true -%}{%- elsif found == false -%}{%- assign prev = s -%}{%- endif -%}
+{%- endfor -%}
+{%- assign chars = content | strip_html | strip_newlines | size -%}
+{%- assign minutes = chars | divided_by: 450 | plus: 1 -%}
+
+<div class="ln-wrap">
+  <nav class="ln-crumbs" aria-label="位置">
+    <a href="{{ '/interview/' | relative_url }}">复习手册</a><span aria-hidden="true">/</span>
+    <a href="{{ '/interview/learn/' | relative_url }}">图文教程</a><span aria-hidden="true">/</span>
+    <a href="{{ '/interview/' | relative_url }}#{{ page.dir }}">{{ d.title }}</a>
+  </nav>
+
+  <header class="ln-head">
+    <p class="ln-eyebrow">{{ d.icon }} {{ d.en }} · 第 {{ page.order }} 篇 · 约 {{ minutes }} 分钟</p>
+    <h1>{{ page.title }}</h1>
+    {%- if page.lead -%}<p class="ln-lead">{{ page.lead }}</p>{%- endif -%}
+    {%- if page.goals -%}
+    <div class="ln-goals">
+      <p>读完这篇，你应该能：</p>
+      <ul>{% for g in page.goals %}<li>{{ g | markdownify | remove: '<p>' | remove: '</p>' }}</li>{% endfor %}</ul>
+    </div>
+    {%- endif -%}
+    {%- if page.sections -%}
+    <nav class="ln-toc" aria-label="本篇目录"><p>本篇目录</p><ol>{% for x in page.sections %}<li><a href="#{{ x.id }}">{{ x.t | remove: '`' }}</a></li>{% endfor %}</ol></nav>
+    {%- endif -%}
+  </header>
+
+  <article class="ln-body">
+    {{ content }}
+  </article>
+
+  <footer class="ln-foot">
+    {%- assign nq = 0 -%}{%- for tid in page.topics -%}{%- assign t = d.topics | where: "id", tid | first -%}{%- if t -%}{%- assign nq = nq | plus: t.questions.size -%}{%- endif -%}{%- endfor -%}
+    {%- if nq > 0 -%}
+    <div class="ln-practice">
+      <h2>练一练</h2>
+      <p>手册里与本篇相关的 <b>{{ nq }}</b> 道高频题都附了参考答案。先自己口述一遍，再去对照。</p>
+      {%- for tid in page.topics -%}{%- assign t = d.topics | where: "id", tid | first -%}{%- if t -%}
+      <p class="ln-practice__topic"><a href="{{ '/interview/' | relative_url }}#{{ page.dir }}-{{ t.id }}">{{ t.title }} →</a></p>
+      <ol>{% for q in t.questions %}<li>{{ q.q }}</li>{% endfor %}</ol>
+      {%- endif -%}{%- endfor -%}
+    </div>
+    {%- endif -%}
+    {%- capture res -%}{%- for tid in page.topics -%}{%- assign t = d.topics | where: "id", tid | first -%}{%- for r in t.resources -%}<li><span>{{ r.type }}</span><a href="{{ r.url }}"{% if r.url contains '://' %} target="_blank" rel="noopener"{% endif %}>{{ r.title }}</a>{% if r.note %} <small>{{ r.note }}</small>{% endif %}</li>{%- endfor -%}{%- endfor -%}{%- endcapture -%}
+    {%- if res != "" -%}
+    <div class="ln-further"><h2>延伸阅读</h2><ul>{{ res }}</ul></div>
+    {%- endif -%}
+    <nav class="ln-pager" aria-label="上一篇和下一篇">
+      {%- if prev -%}<a class="ln-pager__prev" href="{{ prev.url | relative_url }}"><small>← 上一篇</small>{{ prev.title }}</a>{%- else -%}<span></span>{%- endif -%}
+      {%- if next -%}<a class="ln-pager__next" href="{{ next.url | relative_url }}"><small>下一篇 →</small>{{ next.title }}</a>{%- endif -%}
+    </nav>
+  </footer>
+</div>

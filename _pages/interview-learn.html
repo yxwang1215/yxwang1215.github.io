@@ -1,0 +1,34 @@
+---
+permalink: /interview/learn/
+title: "大模型图文教程"
+excerpt: "复习手册每个子类配一篇自写的图文教程：从直觉讲到公式，再到面试怎么答。"
+author_profile: false
+wide: true
+page_class: "learn-page"
+extra_css:
+  - /assets/css/learn.css?v=20261206-ln1
+---
+{%- assign meta = site.data.interview.meta -%}
+<div class="ln-index">
+  <header class="ln-head">
+    <p class="ln-eyebrow">LLM Handbook · Tutorials</p>
+    <h1>大模型图文教程</h1>
+    <p class="ln-lead">复习手册里的每个子类都有一篇自写教程。手册负责“考什么”，教程负责“为什么”：先用图把机制讲清，再推关键公式，最后落到面试里怎么答。共 {{ site.learn.size }} 篇。</p>
+    <p><a class="ln-btn" href="{{ '/interview/' | relative_url }}">← 回到复习手册</a></p>
+  </header>
+  {%- for did in meta.order -%}
+  {%- assign d = site.data.interview[did] -%}
+  {%- assign tuts = site.learn | where: "dir", did | sort: "order" -%}
+  {%- if tuts.size > 0 -%}
+  <section class="ln-index__dir" id="{{ did }}">
+    <h2>{{ d.icon }} {{ d.title }} <small>{{ d.en }}</small></h2>
+    <p>{{ tuts.size }} 篇</p>
+    <ul class="ln-index__grid">
+      {%- for tu in tuts -%}
+      <li><a href="{{ tu.url | relative_url }}">{%- if tu.cover -%}<img src="{{ tu.cover | relative_url }}" alt="" loading="lazy">{%- endif -%}<b>{{ tu.order }}. {{ tu.title }}</b><small>{{ tu.lead | truncate: 70 }}</small></a></li>
+      {%- endfor -%}
+    </ul>
+  </section>
+  {%- endif -%}
+  {%- endfor -%}
+</div>
