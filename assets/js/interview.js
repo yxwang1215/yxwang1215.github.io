@@ -34,7 +34,7 @@
       badge.className = 'iv-tree-count';
       badge.textContent = count;
       sub.parentNode.insertBefore(badge, sub);
-      setOpen(li, depth < 1);
+      setOpen(li, true);           // every branch starts unfolded; "折叠到二级" folds them back
       btn.addEventListener('click', function () { setOpen(li, !li.classList.contains('is-open')); });
     });
   }
