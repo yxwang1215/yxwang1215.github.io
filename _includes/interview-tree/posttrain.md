@@ -8,7 +8,7 @@
     - 质量控制：去重、难度分布、答案正确性校验、风格一致、多样性（任务类型、领域、语言）
     - 数据规模与配比：通用对话、代码、数学、推理链、工具调用、安全
     - 合成方法：Self-Instruct、Evol-Instruct、种子任务扩展
-    - 造数据经验：质量远胜数量（LIMA、s1）；按难度筛题、每题多答、教师看蒸馏效果（OpenThoughts）；必须去污染（Tulu 3）
+    - 造数据经验（2025–2026）：推理 SFT 规模仍有收益、按难度筛题、每题多答、教师看蒸馏效果（OpenThoughts）；“1,000 条就够”已过时
   - 格式
     - chat template、角色 token、system prompt
     - 多轮对话拼接；只对 assistant 计算损失
@@ -101,7 +101,7 @@
     - 代码：仓库 + 测试的沙箱（SWE 类任务），需要大规模容器调度
     - 搜索/浏览器：真实检索有随机性与成本，常用本地语料或缓存
     - 模拟用户：用 LLM 扮演用户，存在策略对模拟器过拟合的风险
-    - 造环境：真实 issue-PR（SWE-Gym）、注入 bug 合成（SWE-smith）、commit 反向生成（R2E-Gym）、通用 Agent 环境合成（DeepSeek-V3.2 1,800+ 环境）
+    - 造环境（2025–2026）：注入 bug 合成（SWE-smith）、commit 反向生成（R2E-Gym）、通用 Agent 环境自动合成（DeepSeek-V3.2、Agent World Model）、环境即资产（Environments Hub）
     - 环境的坑：答案泄露、改测试钻空子、不稳定测试、环境故障误判为负奖励；难度落在可学区间
   - 奖励
     - 结果奖励：测试通过、答案正确；稀疏但可靠

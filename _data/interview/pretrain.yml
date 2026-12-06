@@ -394,60 +394,61 @@ topics:
           - **优化器**：Muon 等在相同 token 数下损失更低，也是一种“token 效率”。
           - **更强的目标**：MTP 等让每个 token 提供更多监督信号。
   - id: data-lessons
-    title: 造数据：经验与教训
+    title: 造数据：经验与教训（2025–2026）
     points:
-      - "**抽取比想象中重要**：FineWeb 的消融显示，从 Common Crawl 的原始 WARC 用 trafilatura 重新抽正文，比直接用官方 WET 纯文本训练效果明显更好；代码块、公式、表格在抽取阶段丢了，后面无法补回。"
-      - "**基于模型的过滤胜过启发式规则**：DCLM 系统比较后，最好的过滤器是一个简单的 fastText 分类器（正例为高质量指令数据和 ELI5 风格问答）；FineWeb-Edu 用 LLM 给“教育价值”打分，再蒸馏成小分类器，知识与推理基准提升明显。"
-      - "**过滤太狠不适合长训练**：FineWeb-Edu、DCLM 这类高质量子集会扔掉约 90% 的数据，训练几十 T token 时只能反复重复。Nemotron-CC 用多个分类器集成分档、减少启发式规则，并对低质量档改写去噪、对高质量档生成多种变体，得到 6.3T token（其中约 1.9T 合成）：全量与 DCLM 的 MMLU 持平但独特真实 token 多约 4 倍，高质量子集比 DCLM 高 5.6 MMLU，更适合长训练。"
-      - "**去重粒度有讲究**：FineWeb 发现跨所有 dump 做全局 MinHash 去重反而变差（留下的老数据质量偏低），改为每个 dump 内去重更好。去重要看留下了什么，而不是去掉了多少。"
-      - "**改写式合成是提高 token 效用的主力**：WRAP 把网页改写成百科式、问答式，同样的知识更干净；Kimi K2 对知识类文本做多风格、多视角改写，对长文分块改写再拼接，并校验与原文的语义一致性，报告改写多次各训一遍优于原文重复多个 epoch。"
-      - "**合成数据的风险**：多样性下降与模型坍缩（反复用模型输出训练模型，分布的尾部逐渐消失）；事实被改错；与评测集撞题。对策：与真实数据混合、用种子（主题、受众、风格）控制多样性、做事实一致性与去污染检查。"
-      - "**评估数据要用对方法**：小模型从头训练看不出高质量数据的价值；Llama 3 的做法是在一个训练了大部分的模型上做退火（学习率衰减到 0），只换最后阶段的数据，比较下游指标，用较低成本判断一份数据值不值得加。"
+      - "**原则：经验越新越可靠。** 下面按 2025–2026 年的公开报告整理；更早的结论很多已被修正，单独列在最后一条，面试时要能说出“以前认为 X，现在的证据是 Y”。"
+      - "**改写式合成成为主力，且按比例混合**（2025–2026）：系统研究（Demystifying Synthetic Data, 2025-10）发现，纯改写数据并不比真实网页更好，但约 1/3 改写 + 2/3 真实网页在大预算下明显加快收敛；生成器超过约 8B 后不再带来更好的数据。BeyondWeb（2025-08）用有针对性的改写（按目标能力选源文档、选改写方式）在 8B / 1T token 上超过 Cosmopedia 5.1 个点、超过 Nemotron-CC 合成子集 2.6 个点，并指出“没有银弹”：选什么源、怎么改写、多样性都要分别做消融。"
+      - "**改写追求 token 效用，不只是去噪**（2025）：Kimi K2 对知识类文本做多风格、多视角改写，长文分块改写后拼接并校验与原文的一致性；数学网页改写成学习笔记式。报告中同一份知识“改写多版本各训一遍”优于“原文重复多个 epoch”。"
+      - "**长训练要求“分档保留”而不是“只留最好的”**：动辄 15–30T token 的训练，高质量子集不够用。做法是多分类器集成给数据分档，各档按价值配比，低档改写去噪、高档生成变体（Nemotron-CC 系列），再按阶段调整：后期提高代码、数学、科学比例（Arcee Trinity、Olmo 3 的分阶段配比都是这个方向）。"
+      - "**“高质量”的直觉会骗人**（2025，Smol Training Playbook）：Hugging Face 训练 SmolLM3 时发现，直觉上高质量的 arXiv 论文数据反而可能伤害小模型；每一个数据决策都要用消融验证。早期消融用 cloze 形式评测（比较选项的似然），小模型上信号比多选题格式稳定。"
+      - "**用退火评估数据价值**：在一个已训练大半的模型上只替换最后退火阶段的数据（学习率降到 0），比较下游指标，以较低成本判断一份新数据值不值得加；这是 Llama 3 以来各家通用的做法，Smol Playbook、Olmo 3 的中期训练数据也按此筛选。"
+      - "**已经过时或被修正的老经验**：① “过滤越狠越好”（2024 年 FineWeb-Edu、DCLM 扔掉约 90% 数据）→ 适合短训练，长训练要分档保留 + 改写；② “合成数据会坍缩，尽量少用” → 改写式合成按比例混合收益最大，风险主要在纯合成和多代自我迭代；③ “教科书式生成（phi、Cosmopedia）” → 被有针对性的改写超过；④ “生成模型越强越好” → 超过约 8B 后差别不大，改写任务简单；⑤ “学术论文 = 高质量” → 对小模型不一定。"
     papers:
-      - title: "FineWeb: decanting the web for the finest text data at scale（Hugging Face 博客）"
-        url: https://huggingface.co/spaces/HuggingFaceFW/blogpost-fineweb-v1
-        date: "2024-05"
+      - title: "Demystifying Synthetic Data in LLM Pre-training: A Systematic Study of Scaling Laws, Benefits, and Pitfalls"
+        url: https://arxiv.org/abs/2510.01631
+        date: "2025-10"
+        org: 学术界
+        why: 改写数据与真实数据的混合比例、生成器规模、纯合成的缺陷，用 scaling law 方式系统测量。
+      - title: "BeyondWeb: Lessons from Scaling Synthetic Data for Trillion-scale Pretraining"
+        url: https://arxiv.org/abs/2508.10975
+        date: "2025-08"
+        org: DatologyAI
+        why: 万亿 token 级改写合成的经验：源选择、改写方式、多样性，超过 Cosmopedia 与 Nemotron 合成子集。
+      - title: "The Smol Training Playbook（Hugging Face）"
+        url: https://huggingface.co/spaces/HuggingFaceTB/smol-training-playbook
+        date: "2025-10"
         org: Hugging Face
-        why: 公开了每一步消融：WARC 重抽取、按 dump 去重、FineWeb-Edu 的 LLM 打分过滤。
-      - title: "DataComp-LM: In search of the next generation of training sets for language models"
-        url: https://arxiv.org/abs/2406.11794
-        date: "2024-06"
-        org: DCLM 团队
-        why: 标准化的数据对比框架；fastText 质量分类器胜过各种规则与困惑度过滤。
-      - title: "Nemotron-CC: Transforming Common Crawl into a Refined Long-Horizon Pretraining Dataset"
-        url: https://arxiv.org/abs/2412.02595
-        date: "2024-12"
-        org: NVIDIA
-        why: 分类器集成 + 改写，在质量与数量之间取得平衡，适合几十 T token 的长训练。
-      - title: "Rephrasing the Web (WRAP)"
-        url: https://arxiv.org/abs/2401.16380
-        date: "2024-01"
-        org: Apple / CMU
-        why: 把网页改写成不同风格再训练，困惑度和零样本指标都提升，预训练加速约 3 倍。
-      - title: "Cosmopedia：如何大规模生成教科书式合成数据（Hugging Face 博客）"
-        url: https://huggingface.co/blog/cosmopedia
-        date: "2024-02"
-        org: Hugging Face
-        why: 复现 phi 式“教科书”数据的完整经验：用种子主题与受众控制多样性、去污染。
+        why: SmolLM3 从数据、消融、中期训练到后训练的完整踩坑记录。
       - title: "Kimi K2: Open Agentic Intelligence"
         url: https://arxiv.org/abs/2507.20534
         date: "2025-07"
         org: Moonshot AI
-        why: 知识与数学数据的改写管线与消融，强调 token 效用。
+        why: 知识与数学数据的改写管线与“改写 vs 多 epoch”消融。
+      - title: "Olmo 3（技术报告）"
+        url: https://arxiv.org/abs/2512.13961
+        date: "2025-12"
+        org: Ai2
+        why: 完全公开的数据管线：Dolma 3 预训练与中期训练配比、更严格的去污染。
+      - title: "Nemotron-CC: Transforming Common Crawl into a Refined Long-Horizon Pretraining Dataset"
+        url: https://arxiv.org/abs/2412.02595
+        date: "2024-12"
+        org: NVIDIA
+        why: 修正“过滤越狠越好”：分类器集成分档 + 改写，面向长训练。
     questions:
-      - q: 预训练数据的质量过滤，你会怎么做？有哪些经验和坑？
+      - q: 预训练数据的质量过滤，你会怎么做？和两年前的做法有什么不同？
         level: 进阶
         a: |
-          - **顺序**：便宜的先做。URL 黑名单、语言识别、启发式规则（长度、符号比例、重复行）→ 去重 → 模型打分过滤，让贵的步骤只处理少量数据。
-          - **模型过滤**：用 LLM 对几十万条样本标注“质量 / 教育价值”，蒸馏成 fastText 或小 BERT 分类器跑全量（FineWeb-Edu）；或者直接拿高质量参考集作正例训练 fastText（DCLM）。
-          - **坑一：过滤过头**。分类器偏好某种文风，多样性下降、领域被扔掉（比如代码、对话、小语种）；长训练时高质量子集不够用。办法是分档保留、按档配比，而不是一刀切。
-          - **坑二：评估方法**。每个过滤决策都要用小模型消融验证（固定其他条件、同 token 数），看多个下游指标，不能只看困惑度。
-          - **坑三：污染**。分类器正例如果来自评测集相近的数据，会把“像评测题”的网页挑出来，造成隐性污染。
-      - q: 用 LLM 合成预训练数据，你会怎么设计？怎么避免模型坍缩？
+          - **流水线**：便宜的先做——URL 黑名单、语言识别、启发式规则 → 去重 → 模型打分（LLM 标注少量样本，蒸馏成 fastText / 小 BERT 分类器跑全量）。
+          - **现在的不同**：不再“只留分数最高的 10%”。训练动辄几十 T token，要多个分类器集成给数据**分档**，各档都保留、按价值配比；低档数据改写去噪，高档数据生成改写变体来增加独特 token。
+          - **按阶段配比**：前期多样性优先，后期（退火、中期训练）提高代码、数学、推理、长文比例。
+          - **每个决策都消融**：“高质量”的直觉可能是错的（例如 arXiv 论文对小模型未必有益）；小模型消融用 cloze 形式评测，重要数据用退火实验验证。
+          - **坑**：分类器偏好特定文风导致多样性下降；正例与评测集相近造成隐性污染。
+      - q: 2026 年做预训练合成数据，你会怎么设计？
         level: 深挖
         a: |
-          - **两种思路**：改写（rephrasing，给真实文本换形式，知识来自原文，事实风险低）和生成（从种子主题生成教科书、习题，知识来自生成模型，多样性和事实性风险都更大）。大规模时以改写为主。
-          - **多样性**：用种子控制，包括主题（从网页聚类或分类体系采样）、受众（小学生 / 大学生 / 专家）、风格（百科、问答、讲解、对话）、格式；同一原文改写成多个版本。
-          - **质量控制**：改写后与原文做语义一致性检查（嵌入相似度或 LLM 判断），数学和代码做可执行验证，长文分块改写防止内容丢失，去污染。
-          - **避免坍缩**：合成数据与真实数据混合（真实数据始终占相当比例）；不要多代自我迭代；监控输出多样性（n-gram 多样性、主题分布）。
-          - **验证**：在相同 token 预算下做消融，比较“原文多 epoch”与“改写多版本”。
+          - **以改写为主**：知识来自真实文本，模型只改变形式（百科式、问答式、讲解式、笔记式），事实风险低；纯生成（凭空写教科书）多样性与事实性都难控制，现在已不是主流。
+          - **有针对性**：按目标能力挑源文档（例如为推理挑数学和科学文本），按源的质量档决定改写方式（低档去噪、高档多版本），而不是对全量一视同仁。
+          - **生成器不必很大**：改写任务简单，约 8B 级别的模型已足够，省下的算力用来生成更多、更多样的数据。
+          - **混合比例**：改写数据与真实数据混合（研究中约 30% 改写效果最好），不要纯合成。
+          - **质量控制**：与原文的语义一致性检查，数学、代码可执行验证，长文分块改写防丢内容，去污染。
+          - **验证**：同 token 预算下比较“原文多 epoch”与“改写多版本”，并观察不同随机种子间的方差。
