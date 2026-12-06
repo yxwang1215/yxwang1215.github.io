@@ -1,0 +1,47 @@
+id: multimodal
+title: 多模态
+en: Multimodal
+icon: "◐"
+tree: true
+summary: 多模态大模型（VLM）是很多团队的独立方向，2026 年问法偏开放：视觉编码、模态对齐、视觉 token 冗余、视频与 VLA。
+focus:
+  - 主流 VLM 结构（视觉编码器 + 投影层 + LLM）与训练阶段。
+  - 动态分辨率与视觉 token 数量的权衡，以及 token 压缩/剪枝方法。
+  - 多模态位置编码（M-RoPE）与视频建模。
+topics:
+  - id: vlm
+    title: VLM 结构与训练
+    points:
+      - "典型结构：视觉编码器（CLIP/SigLIP ViT）→ 投影层（MLP，或 Q-Former/Perceiver 重采样）→ LLM。LLaVA 用简单 MLP，BLIP-2 用 Q-Former 压成固定数量 query。"
+      - "训练阶段：（1）对齐预训练：冻结 ViT 与 LLM，只训投影层，用图文对；（2）指令微调：解冻 LLM（有时也解冻 ViT），用多模态指令数据；（3）偏好对齐/RL。"
+      - "动态分辨率：切图（AnyRes）或原生分辨率（Qwen2-VL 的 Naive Dynamic Resolution + 2D RoPE），视觉 token 数随分辨率增长；相邻 2×2 patch 合并减少 token。"
+      - "M-RoPE：把旋转位置拆成时间、高、宽三个分量，统一编码文本、图像、视频的位置。"
+      - "视觉 token 冗余：一张高分辨率图可达上千 token，大量是背景；剪枝/合并方法（按注意力、按多样性、按与问题的相关性）可以大幅降低 prefill 成本。"
+    questions:
+      - q: CLIP 的训练目标是什么？为什么 VLM 常用 SigLIP？
+        level: 基础
+        a: |
+          CLIP 用对比学习：batch 内 N 对图文，计算 N×N 相似度矩阵，对行和列分别做 softmax 交叉熵（InfoNCE），让匹配对相似度最高。
+          SigLIP 把 softmax 换成逐对 sigmoid 二分类损失，不需要全 batch 归一化，大 batch 时更省通信、小 batch 时效果更好，作为视觉编码器在 VLM 中表现优秀。
+      - q: Q-Former 和 MLP 投影各有什么优缺点？
+        level: 进阶
+        a: |
+          Q-Former 用固定数量（如 32 个）可学习 query 通过交叉注意力从视觉特征中提取信息，token 数少、LLM 计算省，但会损失细粒度信息（OCR、计数、小物体），训练也更复杂。
+          MLP 投影保留所有 patch token，信息完整、实现简单、效果好（LLaVA 系列证明），代价是视觉 token 多、长上下文和推理成本高，因此需要配合 token 合并或剪枝。
+      - q: 如何减少视觉 token 数？
+        level: 进阶
+        a: |
+          - 结构内：相邻 patch 合并（2×2 pixel shuffle/MLP 合并）、池化、重采样器（Q-Former/Perceiver）。
+          - 推理时剪枝：按 [CLS] 或文本对视觉 token 的注意力打分保留 top-k；按特征多样性选择（覆盖更多不同区域）；按与问题的相关性选择；在 LLM 浅层之后丢弃不重要 token。
+          - 自适应分辨率：根据任务选择分辨率或先看低分辨率再放大关键区域。
+          - 风险：细粒度任务（OCR、图表、计数）对剪枝敏感；与 FlashAttention 不兼容的注意力打分方法会增加开销，需要实测端到端延迟。
+    resources:
+      - title: Visual Instruction Tuning（LLaVA）
+        url: https://arxiv.org/abs/2304.08485
+        type: 论文
+      - title: Qwen2-VL（动态分辨率与 M-RoPE）
+        url: https://arxiv.org/abs/2409.12191
+        type: 论文
+      - title: 本站 Token Pruning Playground（交互演示）
+        url: /playground/
+        type: 演示

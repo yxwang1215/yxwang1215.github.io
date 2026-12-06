@@ -1,0 +1,45 @@
+- **视觉编码**
+  - ViT：patch embedding、[CLS] token、位置编码（可学习、2D RoPE）
+  - 对比学习预训练：CLIP（InfoNCE）、SigLIP（sigmoid 损失）、EVA-CLIP
+  - 自监督：MAE、DINOv2；高分辨率与细粒度特征
+  - 原生分辨率 ViT 与窗口注意力
+- **模态连接**
+  - 线性/MLP 投影（LLaVA）
+  - 重采样器：Q-Former（BLIP-2）、Perceiver Resampler（Flamingo）
+  - 交叉注意力注入（Flamingo、Llama 3.2-Vision）vs 拼接为 token 序列
+  - 原生多模态（早融合，单一 Transformer 处理离散化图像 token）
+- **分辨率与视觉 token**
+  - 固定分辨率 vs AnyRes 切图 vs 原生动态分辨率
+  - token 数计算：`(H/patch)·(W/patch)` 再经合并
+  - token 合并：2×2 pixel shuffle、池化、ToMe
+  - token 剪枝：注意力打分、多样性选择、问题相关选择、LLM 内逐层丢弃
+  - 细粒度任务（OCR、图表、计数）对压缩的敏感性
+- **位置编码**
+  - 1D 展平 vs 2D RoPE vs M-RoPE（时间/高/宽）
+  - 视频时间戳对齐
+- **训练流程**
+  - 阶段一：投影层对齐（图文对、caption）
+  - 阶段二：多模态指令微调（VQA、OCR、图表、grounding、多图、视频）
+  - 阶段三：偏好对齐 / RL（减少幻觉、多模态推理）
+  - 数据：合成 caption 重写、交错图文数据、OCR 数据、grounding 数据
+  - 解冻策略与学习率分层
+- **视频理解**
+  - 帧采样（均匀、关键帧、自适应）
+  - 时空 token 压缩；长视频的记忆与检索
+  - 时间定位与问答
+- **多模态推理与幻觉**
+  - 物体幻觉评测（POPE、CHAIR）
+  - 缓解：更好的数据、视觉对比解码、偏好对齐、grounding
+  - 多模态 CoT 与 RL（几何、图表推理）
+- **生成与统一模型**
+  - 扩散模型基础（DDPM、DiT、flow matching）
+  - 理解与生成统一（离散 token 自回归、自回归 + 扩散混合）
+- **语音与音频**
+  - 音频编码（Whisper encoder、音频 codec token）
+  - 端到端语音对话、流式与延迟
+- **具身与 VLA**
+  - VLA：视觉-语言-动作模型，动作 token 化或动作头（扩散/flow）
+  - 低频推理与高频控制的协同、分层结构
+  - 数据：遥操作采集、仿真
+- **评测**
+  - MMMU、MMBench、MathVista、DocVQA、ChartQA、TextVQA、Video-MME

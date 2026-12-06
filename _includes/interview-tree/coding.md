@@ -1,0 +1,43 @@
+- **模型组件（必会）**
+  - Scaled dot-product attention、MHA、GQA/MQA、cross-attention
+  - 因果 mask、padding mask、packing 下的文档 mask
+  - RoPE（交错写法与 rotate_half 写法）
+  - LayerNorm、RMSNorm、SwiGLU/GeLU FFN
+  - Transformer Block（Pre-Norm）与完整 decoder 前向
+  - 数值稳定 softmax、log-softmax、交叉熵（含 ignore_index）
+  - 带 KV cache 的注意力（增量 decode）
+  - MoE top-k 路由 + 辅助损失
+  - LoRA 线性层（前向与合并）
+  - Embedding + tied lm_head
+- **训练与对齐**
+  - 序列 logprob（错位、mask）
+  - SFT loss mask
+  - DPO loss、隐式奖励与偏好准确率
+  - PPO clip 目标、GAE、价值损失
+  - GRPO 组内优势、k3 KL、token 级与序列级平均
+  - 奖励模型 Bradley–Terry 损失
+  - AdamW、梯度裁剪、学习率 warmup + cosine
+  - 最小训练循环：数据加载、AMP、梯度累积、checkpoint
+  - DDP 最小示例（init_process_group、DistributedSampler）
+- **推理与解码**
+  - 贪心解码（带 KV cache）
+  - temperature、top-k、top-p、重复惩罚
+  - beam search（长度归一化）
+  - 投机解码的接受-拒绝采样
+  - BPE 编码/训练（简化版）
+- **CUDA / Triton（Infra 岗）**
+  - 向量加、reduction（求和、softmax）
+  - 共享内存 tiling 的矩阵乘
+  - Triton 版 softmax / RMSNorm / 融合 matmul
+  - online softmax 与 FlashAttention 前向（简化）
+- **传统 ML 与数据**
+  - 逻辑回归（梯度下降）、K-Means、AUC、NDCG
+  - KFold 交叉验证（防泄漏）
+  - SQL：窗口函数、留存、Top-N
+- **常规算法（LeetCode Hot 100 难度）**
+  - 链表：反转、合并 K 个有序链表、相交链表、LRU
+  - 树：遍历（递归与迭代）、序列化、最近公共祖先
+  - 数组与字符串：滑动窗口、双指针、前缀和、接雨水
+  - 二分、堆（Top-K）、单调栈
+  - 动态规划：LIS、编辑距离、背包、最长公共子序列
+  - 图：BFS/DFS、拓扑排序、最短路、并查集

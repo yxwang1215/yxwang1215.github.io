@@ -1,0 +1,327 @@
+id: coding
+title: 手撕代码
+en: Coding
+icon: "✎"
+tree: true
+summary: 大模型岗的代码面分两类：模型组件手撕（MHA、RoPE、LoRA、DPO/GRPO loss、采样）和常规算法题（LeetCode 中等为主）。以下实现均在 PyTorch 2.x 下实际运行并与参考实现核对过。
+focus:
+  - 必会：MHA/GQA（含因果 mask 与 KV cache）、RoPE、RMSNorm、SwiGLU、交叉熵、softmax 数值稳定。
+  - 对齐类：DPO loss、GRPO 优势与 loss、PPO clip。
+  - 推理类：top-k/top-p 采样、带 KV cache 的贪心解码、beam search。
+  - 写完要能说出张量形状、复杂度，以及 mask 和数值稳定的处理。
+topics:
+  - id: modules
+    title: 模型组件
+    points:
+      - "先写形状注释：`x: [B, T, D]`，头拆分 `[B, H, T, d]`。面试官最常追问形状和 mask。"
+      - "因果 mask 用 `torch.triu(ones, diagonal=1)` 得到上三角为 True 的位置，填 `-inf`。"
+      - "数值稳定：softmax 减最大值；log-softmax 用 logsumexp。"
+    questions:
+      - q: 手写多头注意力（支持因果 mask 与 GQA）。
+        level: 基础
+        a: |
+          ```python
+          import torch, torch.nn as nn, torch.nn.functional as F
+
+          class Attention(nn.Module):
+              def __init__(self, d_model, n_heads, n_kv_heads=None):
+                  super().__init__()
+                  self.h, self.kv = n_heads, n_kv_heads or n_heads
+                  self.d = d_model // n_heads
+                  self.wq = nn.Linear(d_model, self.h * self.d, bias=False)
+                  self.wk = nn.Linear(d_model, self.kv * self.d, bias=False)
+                  self.wv = nn.Linear(d_model, self.kv * self.d, bias=False)
+                  self.wo = nn.Linear(self.h * self.d, d_model, bias=False)
+
+              def forward(self, x, causal=True):
+                  B, T, _ = x.shape
+                  q = self.wq(x).view(B, T, self.h, self.d).transpose(1, 2)   # [B,H,T,d]
+                  k = self.wk(x).view(B, T, self.kv, self.d).transpose(1, 2)  # [B,KV,T,d]
+                  v = self.wv(x).view(B, T, self.kv, self.d).transpose(1, 2)
+                  if self.kv != self.h:                                        # GQA: 复制 KV 头
+                      k = k.repeat_interleave(self.h // self.kv, dim=1)
+                      v = v.repeat_interleave(self.h // self.kv, dim=1)
+                  scores = q @ k.transpose(-2, -1) / self.d ** 0.5             # [B,H,T,T]
+                  if causal:
+                      mask = torch.triu(torch.ones(T, T, dtype=torch.bool, device=x.device), 1)
+                      scores = scores.masked_fill(mask, float('-inf'))
+                  out = scores.softmax(-1) @ v                                 # [B,H,T,d]
+                  return self.wo(out.transpose(1, 2).reshape(B, T, -1))
+          ```
+          要点：GQA 中第 i 个 Q 头使用第 `i // (h/kv)` 个 KV 头，`repeat_interleave` 保证这个对应关系。复杂度 `O(B·H·T²·d)`。
+      - q: 手写 RoPE。
+        level: 基础
+        a: |
+          ```python
+          def rope_cache(T, d, base=10000.0):
+              inv = 1.0 / base ** (torch.arange(0, d, 2).float() / d)   # [d/2]
+              ang = torch.outer(torch.arange(T).float(), inv)            # [T, d/2]
+              return ang.cos(), ang.sin()
+
+          def apply_rope(x, cos, sin):                 # x: [B, H, T, d]，相邻两维为一组
+              x1, x2 = x[..., 0::2], x[..., 1::2]
+              out = torch.stack([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+              return out.flatten(-2)
+          ```
+          这是“交错”写法（每对相邻维度旋转）。HF Llama 用 `rotate_half`（前半与后半配对），两种写法不等价，权重转换时要对 Q/K 投影做相应的维度重排。可以验证：`⟨rope(q, m), rope(k, n)⟩` 只依赖 `m − n`。
+      - q: 手写 RMSNorm 和 SwiGLU FFN。
+        level: 基础
+        a: |
+          ```python
+          class RMSNorm(nn.Module):
+              def __init__(self, d, eps=1e-6):
+                  super().__init__(); self.eps = eps; self.w = nn.Parameter(torch.ones(d))
+              def forward(self, x):
+                  rms = x.float().pow(2).mean(-1, keepdim=True).add(self.eps).rsqrt()
+                  return (x.float() * rms).type_as(x) * self.w
+
+          class SwiGLU(nn.Module):
+              def __init__(self, d, hidden):
+                  super().__init__()
+                  self.w1 = nn.Linear(d, hidden, bias=False)  # gate
+                  self.w3 = nn.Linear(d, hidden, bias=False)  # up
+                  self.w2 = nn.Linear(hidden, d, bias=False)  # down
+              def forward(self, x):
+                  return self.w2(F.silu(self.w1(x)) * self.w3(x))
+          ```
+          RMSNorm 在 FP32 下计算再转回，避免半精度平方求和溢出或精度损失。
+      - q: 手写数值稳定的 softmax 与交叉熵。
+        level: 基础
+        a: |
+          ```python
+          def softmax(x, dim=-1):
+              x = x - x.max(dim=dim, keepdim=True).values
+              e = x.exp()
+              return e / e.sum(dim=dim, keepdim=True)
+
+          def cross_entropy(logits, target, ignore_index=-100):   # logits [N, V], target [N]
+              mask = target != ignore_index
+              logits, target = logits[mask], target[mask]
+              lse = torch.logsumexp(logits, dim=-1)
+              return (lse - logits.gather(-1, target[:, None]).squeeze(-1)).mean()
+          ```
+      - q: 手写 LoRA 线性层。
+        level: 基础
+        a: |
+          ```python
+          class LoRALinear(nn.Module):
+              def __init__(self, base: nn.Linear, r=8, alpha=16):
+                  super().__init__()
+                  self.base = base
+                  for p in self.base.parameters(): p.requires_grad = False
+                  self.A = nn.Parameter(torch.randn(r, base.in_features) * 0.01)
+                  self.B = nn.Parameter(torch.zeros(base.out_features, r))
+                  self.scale = alpha / r
+              def forward(self, x):
+                  return self.base(x) + (x @ self.A.T @ self.B.T) * self.scale
+              def merge(self):
+                  self.base.weight.data += (self.B @ self.A) * self.scale
+          ```
+          B 初始化为 0 使初始输出与原模型一致；合并后推理无额外开销。
+    resources:
+      - title: karpathy/nanoGPT
+        url: https://github.com/karpathy/nanoGPT
+        type: 代码
+      - title: rasbt/LLMs-from-scratch
+        url: https://github.com/rasbt/LLMs-from-scratch
+        type: 代码
+      - title: naklecha/llama3-from-scratch
+        url: https://github.com/naklecha/llama3-from-scratch
+        type: 代码
+      - title: jingyaogong/minimind（从零训练小模型，含预训练/SFT/DPO/RL 全流程）
+        url: https://github.com/jingyaogong/minimind
+        type: 代码
+
+  - id: alignment-code
+    title: 对齐与训练
+    points:
+      - "序列对数概率：对 logits 做 log_softmax，`gather` 取目标 token，再乘 mask 求和（或平均）。注意 logits 与 labels 错开一位。"
+      - "参考模型的 logprob 在 `torch.no_grad()` 下计算。"
+    questions:
+      - q: 手写 DPO loss（含序列 logprob 计算）。
+        level: 基础
+        a: |
+          ```python
+          def seq_logprob(logits, labels, mask):
+              # logits [B, T, V] 预测下一个 token；labels/mask [B, T]
+              logits, labels, mask = logits[:, :-1], labels[:, 1:], mask[:, 1:]
+              lp = logits.log_softmax(-1).gather(-1, labels[..., None]).squeeze(-1)
+              return (lp * mask).sum(-1)                         # [B]
+
+          def dpo_loss(pi_w, pi_l, ref_w, ref_l, beta=0.1):
+              # 均为 [B] 的序列 logprob
+              logits = beta * ((pi_w - ref_w) - (pi_l - ref_l))
+              loss = -F.logsigmoid(logits).mean()
+              reward_w = beta * (pi_w - ref_w).detach()          # 隐式奖励，用于监控
+              reward_l = beta * (pi_l - ref_l).detach()
+              return loss, (reward_w > reward_l).float().mean()  # loss 与偏好准确率
+          ```
+      - q: 手写 GRPO 的优势计算和损失。
+        level: 进阶
+        a: |
+          ```python
+          def grpo_advantage(rewards, G, eps=1e-6):
+              r = rewards.view(-1, G)                            # [num_prompts, G]
+              adv = (r - r.mean(1, keepdim=True)) / (r.std(1, keepdim=True) + eps)
+              return adv.view(-1)                                # [B]，每条回答一个值
+
+          def grpo_loss(logp, old_logp, ref_logp, adv, mask, clip=0.2, beta=0.04):
+              # logp/old_logp/ref_logp/mask: [B, T] 逐 token；adv: [B]
+              ratio = (logp - old_logp).exp()
+              a = adv[:, None]
+              pg = -torch.min(ratio * a, ratio.clamp(1 - clip, 1 + clip) * a)
+              log_r = ref_logp - logp
+              kl = log_r.exp() - log_r - 1                       # k3 估计，非负
+              per_tok = pg + beta * kl
+              per_seq = (per_tok * mask).sum(1) / mask.sum(1)    # 原始 GRPO：先序列内平均
+              return per_seq.mean()
+              # DAPO：改为 (per_tok * mask).sum() / mask.sum()（batch 内 token 级平均）
+          ```
+      - q: 手写 PPO 的 GAE。
+        level: 进阶
+        a: |
+          ```python
+          def gae(rewards, values, gamma=1.0, lam=0.95):
+              # rewards/values: [T]，values 额外在末尾补 0 作为终止状态价值
+              T = rewards.shape[0]
+              adv = torch.zeros(T)
+              last = 0.0
+              for t in reversed(range(T)):
+                  delta = rewards[t] + gamma * values[t + 1] - values[t]
+                  last = delta + gamma * lam * last
+                  adv[t] = last
+              returns = adv + values[:T]                         # 价值函数的回归目标
+              return adv, returns
+          ```
+          RLHF 中 rewards 通常是每个 token 的 `−β·KL`，最后一个 token 再加上 RM 分数。
+      - q: 手写 AdamW 的一步更新。
+        level: 进阶
+        a: |
+          ```python
+          @torch.no_grad()
+          def adamw_step(p, g, m, v, t, lr=1e-3, b1=0.9, b2=0.999, eps=1e-8, wd=0.01):
+              p.mul_(1 - lr * wd)                   # 解耦的权重衰减（与 Adam+L2 的区别）
+              m.mul_(b1).add_(g, alpha=1 - b1)
+              v.mul_(b2).addcmul_(g, g, value=1 - b2)
+              m_hat = m / (1 - b1 ** t)              # 偏差修正，t 从 1 开始
+              v_hat = v / (1 - b2 ** t)
+              p.addcdiv_(m_hat, v_hat.sqrt().add_(eps), value=-lr)
+          ```
+          AdamW 把权重衰减从梯度中解耦：Adam + L2 会让衰减项也被自适应学习率缩放，导致大梯度参数衰减不足。
+    resources:
+      - title: huggingface/trl（DPO/GRPO/PPO 的生产级实现）
+        url: https://github.com/huggingface/trl
+        type: 代码
+      - title: labmlai/annotated_deep_learning_paper_implementations
+        url: https://github.com/labmlai/annotated_deep_learning_paper_implementations
+        type: 代码
+
+  - id: inference-code
+    title: 推理与解码
+    questions:
+      - q: 手写带 KV cache 的贪心解码循环。
+        level: 进阶
+        a: |
+          ```python
+          @torch.no_grad()
+          def generate(model, ids, max_new=32, eos=None):
+              # 假设 model(ids, past) 返回 (logits [B, t, V], new_past)
+              logits, past = model(ids, None)                 # prefill：整个 prompt
+              out = ids
+              for _ in range(max_new):
+                  nxt = logits[:, -1].argmax(-1, keepdim=True)  # [B, 1]
+                  out = torch.cat([out, nxt], dim=1)
+                  if eos is not None and (nxt == eos).all(): break
+                  logits, past = model(nxt, past)             # decode：只喂一个新 token
+              return out
+          ```
+          注意力层内部：`k = cat([past_k, k_new], dim=2)`，位置编码使用绝对位置 `past_len + i`。
+      - q: 手写 beam search（单条序列）。
+        level: 进阶
+        a: |
+          ```python
+          @torch.no_grad()
+          def beam_search(step_logprobs, bos, eos, k=4, max_len=20):
+              # step_logprobs(seq: list[int]) -> Tensor[V]，返回下一个 token 的 log 概率
+              beams = [([bos], 0.0)]
+              done = []
+              for _ in range(max_len):
+                  cand = []
+                  for seq, score in beams:
+                      lp = step_logprobs(seq)
+                      top = lp.topk(k)
+                      for s, tok in zip(top.values.tolist(), top.indices.tolist()):
+                          cand.append((seq + [tok], score + s))
+                  cand.sort(key=lambda x: x[1], reverse=True)
+                  beams = []
+                  for seq, score in cand:
+                      (done if seq[-1] == eos else beams).append((seq, score))
+                      if len(beams) == k: break
+                  if not beams: break
+              done += beams
+              return max(done, key=lambda x: x[1] / len(x[0]))  # 长度归一化
+          ```
+          实际实现会把 k 条 beam 组成 batch 一次前向，并复用 KV cache（按选中的 beam 重排 cache）。
+      - q: 手写 top-k 采样（带温度）。
+        level: 基础
+        a: |
+          ```python
+          def top_k_sample(logits, k=50, temperature=1.0):
+              logits = logits / temperature
+              v, idx = logits.topk(k, dim=-1)
+              probs = v.softmax(-1)
+              choice = torch.multinomial(probs, 1)
+              return idx.gather(-1, choice)
+          ```
+
+  - id: algo
+    title: 常规算法题
+    points:
+      - "国内大厂代码面仍以 LeetCode Hot 100 难度为主：链表、二叉树、滑动窗口、二分、堆、动态规划、图搜索。"
+      - "面经中出现过的题：合并 K 个升序链表、相交链表、二叉树序列化、最长递增子序列、接雨水、无重复字符的最长子串、Top-K（快速选择/堆）、LRU 缓存、编辑距离、字符串解码。"
+      - "部分公司笔试含 SQL（窗口函数、留存、Top-N）和传统 ML 实现（逻辑回归、AUC 计算、K-Means）。"
+    questions:
+      - q: 实现一个 LRU 缓存（O(1) get/put）。
+        level: 基础
+        a: |
+          ```python
+          from collections import OrderedDict
+
+          class LRUCache:
+              def __init__(self, capacity):
+                  self.cap, self.d = capacity, OrderedDict()
+              def get(self, key):
+                  if key not in self.d: return -1
+                  self.d.move_to_end(key)
+                  return self.d[key]
+              def put(self, key, value):
+                  if key in self.d: self.d.move_to_end(key)
+                  self.d[key] = value
+                  if len(self.d) > self.cap: self.d.popitem(last=False)
+          ```
+          面试官要求不用 OrderedDict 时，用哈希表 + 双向链表（带头尾哨兵节点）实现。
+      - q: 计算二分类 AUC（不调用库）。
+        level: 进阶
+        a: |
+          ```python
+          def auc(scores, labels):
+              # AUC = 随机取一正一负，正样本得分更高的概率（相等记 0.5）
+              order = sorted(range(len(scores)), key=lambda i: scores[i])
+              ranks = [0.0] * len(scores)
+              i = 0
+              while i < len(order):                       # 处理并列分数：取平均秩
+                  j = i
+                  while j + 1 < len(order) and scores[order[j + 1]] == scores[order[i]]: j += 1
+                  for t in range(i, j + 1): ranks[order[t]] = (i + j) / 2 + 1
+                  i = j + 1
+              pos = sum(labels); neg = len(labels) - pos
+              rank_sum = sum(r for r, y in zip(ranks, labels) if y == 1)
+              return (rank_sum - pos * (pos + 1) / 2) / (pos * neg)
+          ```
+    resources:
+      - title: LeetCode 热题 100
+        url: https://leetcode.cn/studyplan/top-100-liked/
+        type: 题库
+      - title: youngyangyang04/leetcode-master（代码随想录）
+        url: https://github.com/youngyangyang04/leetcode-master
+        type: 题库

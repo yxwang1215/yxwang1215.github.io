@@ -1,0 +1,85 @@
+- **推理基础**
+  - 自回归生成流程：tokenize → prefill → 逐步 decode → 采样 → detokenize（流式输出）
+  - Prefill vs Decode
+    - prefill：GEMM、计算密集、决定 TTFT
+    - decode：GEMV、访存密集、决定 TPOT
+    - 算术强度分析与 roofline；batch 对算术强度的影响
+  - 性能指标：TTFT、TPOT/ITL、E2E 延迟、吞吐（token/s、req/s）、goodput、P50/P99
+  - 理论上限估算：decode 速度 ≈ 带宽 / 每步读取字节
+  - 延迟 vs 吞吐的权衡（batch size、并行度）
+- **KV Cache**
+  - 原理：缓存历史 K/V，避免重复计算
+  - 大小公式 `2·L·n_kv·d_head·bytes·seq·batch`；具体模型计算
+  - 显存管理
+    - 连续预分配的问题（内部/外部碎片）
+    - PagedAttention：block、块表、按需分配、写时复制
+    - 前缀缓存：哈希块（vLLM APC）、基数树（SGLang RadixAttention）、LRU 淘汰
+  - 结构性压缩：MQA/GQA/MLA、跨层共享 KV（CLA）、滑动窗口层
+  - KV 量化：FP8、INT8、INT4/2-bit（KIVI：K per-channel、V per-token）
+  - KV 淘汰与选择
+    - 查询无关：StreamingLLM（attention sink + 窗口）、H2O（累积注意力）、TOVA
+    - 查询相关：SnapKV（观察窗口）、PyramidKV（逐层不同预算）
+    - 动态稀疏读取：Quest（按页选择）、NSA、MoBA、DeepSeek 稀疏注意力类
+    - 风险：多轮/后续问题需要被丢弃的信息
+  - 卸载与分层存储：GPU → CPU → SSD → 远端（Mooncake、LMCache）
+- **批处理与调度**
+  - 静态批处理 → 动态批处理 → continuous batching（iteration-level）
+  - chunked prefill：长 prompt 切块与 decode 混合
+  - 调度策略：FCFS、优先级、最短作业优先、公平性
+  - 抢占：重算（recompute）vs 换出（swap）
+  - 准入控制与 KV 预算
+  - 多 LoRA 服务（S-LoRA、Punica）
+- **分离式架构**
+  - PD 分离：动机（干扰、并行度需求不同）、KV 传输（按层流水、RDMA）
+  - 代表系统：DistServe、Splitwise、Mooncake（KVCache 为中心）
+  - Attention-FFN 分离（MoE 推理中的 AF 分离）
+  - 调度：prefill/decode 实例比例、负载感知路由、前缀感知路由
+- **并行推理**
+  - TP：降低单请求延迟，通信 all-reduce
+  - PP：扩展显存、吞吐，延迟不降
+  - EP：MoE 推理（大 EP + 大 batch，DeepSeek 推理部署方式）
+  - DP attention + EP MoE 的组合
+  - 序列并行处理超长 prefill
+- **量化**
+  - 基础：对称/非对称、scale 与 zero-point、量化粒度（tensor/channel/group/token）
+  - 数据类型：INT8、INT4、FP8（E4M3）、NF4、FP4/MXFP4/NVFP4
+  - 权重量化：RTN、GPTQ（二阶补偿）、AWQ（激活感知缩放）、SpQR、QuIP#
+  - 权重+激活量化：LLM.int8()（离群值分离）、SmoothQuant（尺度迁移）、旋转（QuaRot、SpinQuant）
+  - QAT 与量化后微调；低比特训练
+  - KV cache 量化（见上）
+  - 评测：困惑度、下游任务、长上下文与推理任务的敏感性
+  - 部署：反量化 kernel（Marlin 等）、W4A16 vs W8A8 适用场景
+- **解码加速**
+  - 投机解码
+    - 无损性证明（接受-拒绝采样）
+    - 加速比分析：接受率 α、候选长度 k
+    - draft 来源：小模型、Medusa 头、EAGLE（特征级）、MTP 模块、n-gram/检索（Prompt Lookup、REST）、自投机（层跳过）
+    - 树形验证（tree attention）
+    - 失效场景：大 batch、低接受率、高温度
+  - 并行解码：Lookahead decoding（Jacobi 迭代）
+  - 提前退出（early exit）
+- **注意力与 Kernel**
+  - FlashAttention（prefill）、FlashDecoding（decode 时沿 KV 序列维切分并行）
+  - PagedAttention kernel、FlashInfer
+  - 融合算子、CUDA Graph（decode 小 kernel 的 launch 开销）
+  - MLA 推理 kernel（FlashMLA）、MoE grouped GEMM
+- **采样与输出控制**
+  - temperature、top-k、top-p、min-p、重复/频率/存在惩罚
+  - beam search 的适用与退化
+  - 结构化输出：约束解码（语法/JSON schema → token mask，XGrammar、Outlines）
+  - 停止条件、流式输出（SSE）
+- **长上下文推理**
+  - prefill 的二次计算成本、TTFT
+  - KV 显存与带宽；稀疏与压缩方案
+  - 上下文缓存（context caching）计费与复用
+- **推理引擎与生态**
+  - vLLM：PagedAttention、调度器、V1 架构
+  - SGLang：RadixAttention、结构化生成、零开销调度
+  - TensorRT-LLM、LMDeploy、llama.cpp（端侧、GGUF 量化）
+  - 端侧推理：内存带宽限制、量化、NPU
+- **服务系统设计**
+  - 容量规划：显存、带宽、QPS、SLO
+  - 负载均衡与路由、自动扩缩容、冷启动（权重加载）
+  - 多模型路由与降级、限流
+  - 监控：TTFT/TPOT 分位数、KV 利用率、抢占率、错误率
+  - 成本：每百万 token 成本估算

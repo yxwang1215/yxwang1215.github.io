@@ -43,10 +43,10 @@ test("responsive grid, search, and external workspace remain supported", () => {
 
 test("Works, Tools, Test Lab, Lab, and Overleaf destinations remain discoverable", () => {
   assert.deepEqual([...data.matchAll(/^  - id: (\w+)$/gm)].map(m => m[1]),
-    ["home", "tools", "tests", "dog", "lab", "overleaf"]);
+    ["home", "tools", "tests", "dog", "lab", "interview", "overleaf"]);
   for (const url of ["/research/", "/journey/", "/journal/", "/#works", "/#service",
                      "/tools/#pdf/organize", "/tests/talent/",
-                     "/playground/", "/play/gpu-queue/", "/now/"]) {
+                     "/playground/", "/play/gpu-queue/", "/now/", "/interview/"]) {
     assert.ok(data.includes('url: "' + url + '"'), "Lost destination: " + url);
   }
   for (const id of ["works", "publications", "projects"]) {

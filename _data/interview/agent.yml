@@ -1,0 +1,85 @@
+id: agent
+title: Agent 与 RAG
+en: Agent & RAG
+icon: "◇"
+tree: true
+summary: 不在前四个方向里，但 2026 年几乎每场大模型面试都会顺带问。算法岗侧重 Agentic RL 与评测，应用岗侧重 RAG 全链路、上下文工程和工具调用。
+focus:
+  - RAG 每个环节的设计选择，以及“答错了是检索问题还是生成问题”的定位方法。
+  - Agent 与固定 workflow 的取舍；ReAct 循环、终止条件与死循环防护。
+  - 上下文工程：长任务中的压缩、记忆、工具输出处理。
+  - 评测：pass@k、轨迹验证、LLM-as-a-Judge 的偏差。
+topics:
+  - id: rag
+    title: RAG 全链路
+    points:
+      - "离线：文档解析（PDF/表格/图片）→ 切块（固定长度 + 重叠、按结构/语义切）→ 向量化（embedding 模型）→ 建索引（HNSW、IVF；同时建 BM25 倒排）。"
+      - "在线：query 改写/扩展（多查询、HyDE）→ 混合检索（向量 + BM25，RRF 融合）→ rerank（cross-encoder）→ 拼接上下文 → 生成并给出引用。"
+      - "RRF：`score(d) = Σ 1/(k + rank_i(d))`，k 常取 60；k 越大，各路排名差异的影响越平缓。"
+      - "评测分两段：检索（Recall@k、MRR、NDCG）与生成（忠实度/有据性、答案正确性、引用准确率）；端到端用人工或 LLM 评判。"
+    questions:
+      - q: RAG 回答错了，怎么定位是检索问题还是生成问题？
+        level: 基础
+        a: |
+          1. 看检索结果里**是否包含正确答案所需的证据**：没有 → 检索问题（召回、切块、query 理解、索引覆盖）；有 → 生成问题。
+          2. 检索问题细分：证据在库里但没召回（embedding 不匹配、需要关键词检索、query 改写）、召回了但被 rerank 排到后面、切块把证据切断了。
+          3. 生成问题细分：上下文太长导致“中间丢失”、多个文档冲突、模型更相信参数知识、指令没要求只依据上下文。
+          4. 建立评测集，分别统计检索召回率和“给定正确上下文时”的生成准确率，定位瓶颈。
+      - q: 召回了 30 条，上下文只放得下 6 条，怎么取舍？
+        level: 进阶
+        a: |
+          - rerank 后取 top-6，但加上多样性约束（MMR），避免 6 条都来自同一段落的重复内容。
+          - 对长文档做句子级/段落级压缩，只保留与 query 相关的部分，从而放下更多来源。
+          - 按来源权威性、时效性加权。
+          - 若问题需要多跳信息，改为迭代检索：先回答子问题，再检索下一步。
+          - 把最相关的放在开头或结尾，缓解“lost in the middle”。
+    resources:
+      - title: Retrieval-Augmented Generation（Lewis et al.）
+        url: https://arxiv.org/abs/2005.11401
+        type: 论文
+      - title: Shubhamsaboo/awesome-llm-apps（RAG 与 Agent 应用示例）
+        url: https://github.com/Shubhamsaboo/awesome-llm-apps
+        type: 代码
+
+  - id: agent
+    title: Agent、工具调用与上下文工程
+    points:
+      - "ReAct：思考（Thought）→ 行动（Action，调用工具）→ 观察（Observation）循环，直到给出最终答案。"
+      - "Agent vs Workflow：流程固定、可枚举时用 workflow（可控、便宜、可测）；需要根据中间结果动态决定步骤时才用 Agent。先回答“为什么不能用确定性流程”。"
+      - "工具调用：模型输出结构化调用（JSON schema），由宿主执行并回填结果。MCP 是把工具/资源以统一协议暴露给模型宿主的开放标准；Skills 一类机制按需加载说明与脚本，减少常驻上下文。"
+      - "上下文工程：长任务中控制上下文——工具输出截断/摘要、历史压缩、外部记忆（文件、向量库）、子 Agent 隔离上下文、渐进式披露工具说明。"
+      - "可靠性：最大步数与预算、循环检测（重复相同调用）、工具超时与重试、幂等性、高风险操作需人工确认（HITL）、提示注入防护（不信任工具返回的指令）。"
+    questions:
+      - q: Agent 陷入死循环（反复调用同一个工具），原因和解决办法？
+        level: 基础
+        a: |
+          原因：工具返回错误但模型没理解；观察结果没有给出新信息；目标不清楚或无法完成；上下文过长导致模型忘了已经尝试过；奖励/提示鼓励“继续尝试”。
+          解决：
+          - 硬约束：最大步数、token 预算、相同调用（工具名 + 参数）重复次数上限。
+          - 软约束：在上下文中显式记录已尝试的动作与结果；错误信息要可操作（告诉模型下一步该怎么做）。
+          - 反思/规划：定期让模型总结进展、更新计划；无进展时升级给人或换策略。
+          - 训练侧：在 Agentic RL 中对无效循环给负奖励或长度惩罚。
+      - q: 如何评测一个 Agent？
+        level: 进阶
+        a: |
+          - 结果指标：任务成功率（pass@1）、pass@k（k 次中至少一次成功）与 pass^k（k 次全部成功，衡量稳定性）。
+          - 过程指标：步数、token 成本、工具调用错误率、耗时。
+          - 轨迹验证：检查是否有违规操作（修改测试、越权访问），而不只看最终结果。
+          - 评测集：真实任务（SWE-bench 类、浏览器任务）、留出时间切分避免污染。
+          - LLM-as-a-Judge：注意位置偏差、长度偏差、自我偏好，用多评委、交换顺序、对照人工抽检校准。
+    resources:
+      - title: ReAct
+        url: https://arxiv.org/abs/2210.03629
+        type: 论文
+      - title: Toolformer
+        url: https://arxiv.org/abs/2302.04761
+        type: 论文
+      - title: Building Effective Agents（Anthropic）
+        url: https://www.anthropic.com/engineering/building-effective-agents
+        type: 博客
+      - title: Chain-of-Thought Prompting
+        url: https://arxiv.org/abs/2201.11903
+        type: 论文
+      - title: Self-Consistency
+        url: https://arxiv.org/abs/2203.11171
+        type: 论文

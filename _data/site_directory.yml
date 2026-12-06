@@ -116,6 +116,23 @@ directories:
         description: "任意页面按 ` 打开，输入 help"
         url: "/#terminal"
 
+  - id: interview
+    title: "大模型面试手册"
+    url: "/interview/"
+    action: "开始复习"
+    description: "预训练、后训练、Infra、推理、多模态、Agent 的知识树、高频题与参考答案。"
+    keywords: "面试 interview llm 大模型 八股 面经 pretrain 预训练 post-training 后训练 rlhf dpo grpo ppo infra 分布式 zero fsdp megatron inference 推理 kv cache vllm 量化 投机解码 agent rag 手撕 代码 leetcode"
+    items:
+      - title: "知识树"
+        description: "按方向和子类逐层展开的知识点，可折叠、可搜索"
+        url: "/interview/#pretrain-tree"
+      - title: "高频题与参考答案"
+        description: "100+ 道题，按基础/进阶/深挖筛选，可标记已掌握"
+        url: "/interview/#posttrain"
+      - title: "手撕代码"
+        description: "MHA、RoPE、DPO、GRPO、AdamW 等实现，均已实际运行核对"
+        url: "/interview/#coding"
+
   - id: overleaf
     title: "Overleaf"
     url: "https://overleaf.yxwang1215.top/"

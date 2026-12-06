@@ -41,6 +41,7 @@
   /* ------------------------------------------------------------------ */
 
   var EXTRA_ENTRIES = [
+    { title: '大模型面试复习手册', url: '/interview/', kind: 'page', text: 'interview 面试 八股 面经 llm pretrain posttrain rlhf dpo grpo infra zero fsdp inference kv cache vllm 量化 agent rag 手撕' },
     { title: 'Now · 最近在做什么', url: '/now/', kind: 'page', text: 'now current status working reading 最近 近况' },
     { title: 'Token Pruning Playground', url: '/playground/', kind: 'lab', text: 'token pruning kv cache vit visual tokens 剪枝 演示 playground demo 多模态' },
     { title: 'Queue Runner · GPU 排队小游戏', url: '/play/gpu-queue/', kind: 'lab', text: 'game gpu queue 游戏 排队 集群 cluster scheduler 小游戏' },
@@ -206,7 +207,7 @@
     home: '/', about: '/#about-me', works: '/#works', experience: '/#experience', awards: '/#honors-and-awards',
     journal: '/journal/', research: '/research/', journey: '/journey/', memories: '/memories/', now: '/now/',
     tools: '/tools/', tests: '/tests/', resources: '/resources/', navigation: '/navigation/',
-    dog: '/dog/', hogwarts: '/hogwarts/', playground: '/playground/', game: '/play/gpu-queue/'
+    dog: '/dog/', hogwarts: '/hogwarts/', playground: '/playground/', game: '/play/gpu-queue/', interview: '/interview/'
   };
 
   var FORTUNES = [
@@ -271,6 +272,7 @@
           '  whoami | date | fortune | neofetch | nvidia-smi',
           '  pet                summon or dismiss the shiba',
           '  game | playground  the fun bits',
+          '  interview          LLM interview handbook',
           '  clear | exit'
         ].join('\n'));
       },
@@ -343,6 +345,7 @@
       },
       game: function () { go(ROUTES.game); },
       playground: function () { go(ROUTES.playground); },
+      interview: function () { go(ROUTES.interview); },
       sudo: function (args) {
         var cmd = args.join(' ');
         if (/rm\s+-rf/.test(cmd)) print('sudo: permission denied. Also, the CephFS thanks you for not doing that.', 'is-err');

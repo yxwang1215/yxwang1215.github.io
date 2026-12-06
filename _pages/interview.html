@@ -1,0 +1,189 @@
+---
+permalink: /interview/
+title: "大模型面试复习手册"
+excerpt: "按预训练、后训练、Infra、推理等方向整理的大模型面试知识树、高频题与参考答案、精选资料。"
+description: "LLM interview prep: knowledge trees, high-frequency questions with answers, and curated resources for pretraining, post-training, training infra, inference, multimodal and agents."
+author_profile: false
+wide: true
+page_class: "interview-page"
+extra_css:
+  - /assets/css/interview.css?v=20261206-iv-v1
+extra_js:
+  - /assets/js/interview.js?v=20261206-iv-v1
+---
+{%- assign meta = site.data.interview.meta -%}
+{%- assign total_q = 0 -%}
+{%- for did in meta.order -%}{%- assign d = site.data.interview[did] -%}{%- for t in d.topics -%}{%- assign total_q = total_q | plus: t.questions.size -%}{%- endfor -%}{%- endfor -%}
+
+<header class="iv-hero">
+  <p class="iv-hero__eyebrow">LLM Interview Handbook · 更新于 {{ meta.updated }}</p>
+  <h1>大模型面试复习手册</h1>
+  <p class="iv-hero__lead">
+    按方向拆成子类，再一层层展开成知识树，列到可以逐条打勾的知识点；每个子类配高频题、参考答案和精选资料。
+    内容整合了公开面经汇总、开源题库、课程与原论文，来源列在页面末尾。
+  </p>
+  <div class="iv-hero__stats">
+    <span><b>{{ meta.order.size }}</b> 个方向</span>
+    <span><b>{{ total_q }}</b> 道题附答案</span>
+    <span><b data-iv-done-total>0</b> 道已掌握</span>
+  </div>
+</header>
+
+<div class="iv-toolbar" role="search">
+  <input type="search" class="iv-search" placeholder="搜索知识点、题目、答案…（如 KV cache、GRPO、ZeRO）" aria-label="搜索复习手册" data-iv-search>
+  <div class="iv-chips" role="group" aria-label="按难度筛选">
+    <button type="button" class="iv-chip is-on" data-iv-level="all">全部</button>
+    <button type="button" class="iv-chip" data-iv-level="基础">基础</button>
+    <button type="button" class="iv-chip" data-iv-level="进阶">进阶</button>
+    <button type="button" class="iv-chip" data-iv-level="深挖">深挖</button>
+  </div>
+  <label class="iv-toggle"><input type="checkbox" data-iv-undone> 只看未掌握</label>
+  <button type="button" class="iv-btn" data-iv-expand="all">展开知识树</button>
+  <button type="button" class="iv-btn" data-iv-expand="none">折叠</button>
+  <button type="button" class="iv-btn iv-btn--primary" data-iv-quiz>随机抽题</button>
+</div>
+<p class="iv-search-status" data-iv-status hidden></p>
+
+<section class="iv-overview" aria-label="方向总览">
+  {%- for did in meta.order -%}
+  {%- assign d = site.data.interview[did] -%}
+  {%- assign nq = 0 -%}{%- for t in d.topics -%}{%- assign nq = nq | plus: t.questions.size -%}{%- endfor -%}
+  <a class="iv-card" href="#{{ d.id }}" data-iv-card="{{ d.id }}">
+    <span class="iv-card__icon" aria-hidden="true">{{ d.icon }}</span>
+    <span class="iv-card__title">{{ d.title }}<small>{{ d.en }}</small></span>
+    <span class="iv-card__meta">{{ d.topics.size }} 个子类 · {{ nq }} 题</span>
+    <span class="iv-card__bar"><i data-iv-bar="{{ d.id }}" data-total="{{ nq }}"></i></span>
+  </a>
+  {%- endfor -%}
+</section>
+
+<section class="iv-trends" aria-labelledby="iv-trends-title">
+  <h2 id="iv-trends-title">2025–2026 面试趋势</h2>
+  <ul>{% for t in meta.trends %}<li>{{ t }}</li>{% endfor %}</ul>
+  <p class="iv-fine">根据页面末尾列出的面经汇总与面试指南整理。面经来自个人公开分享，只反映部分公司和时间点，适合定向准备，不代表固定题库。</p>
+</section>
+
+<div class="iv-layout">
+  <nav class="iv-nav" aria-label="目录">
+    <p class="iv-nav__title">目录</p>
+    <ol>
+      {%- for did in meta.order -%}
+      {%- assign d = site.data.interview[did] -%}
+      <li>
+        <a href="#{{ d.id }}" data-iv-nav="{{ d.id }}">{{ d.title }} <span data-iv-count="{{ d.id }}"></span></a>
+        <ol>
+          {%- if d.tree -%}<li><a href="#{{ d.id }}-tree">知识树</a></li>{%- endif -%}
+          {%- for t in d.topics -%}<li><a href="#{{ d.id }}-{{ t.id }}">{{ t.title }}</a></li>{%- endfor -%}
+        </ol>
+      </li>
+      {%- endfor -%}
+      <li><a href="#iv-library">综合资料库</a></li>
+      <li><a href="#iv-sources">参考来源</a></li>
+    </ol>
+  </nav>
+
+  <div class="iv-main">
+    {%- for did in meta.order -%}
+    {%- assign d = site.data.interview[did] -%}
+    <section class="iv-dir" id="{{ d.id }}" data-iv-dir="{{ d.id }}">
+      <header class="iv-dir__head">
+        <p class="iv-dir__en">{{ d.icon }} {{ d.en }}</p>
+        <h2>{{ d.title }}</h2>
+        <p class="iv-dir__summary">{{ d.summary | markdownify | remove: '<p>' | remove: '</p>' }}</p>
+        {%- if d.focus -%}
+        <div class="iv-focus">
+          <p class="iv-focus__title">准备重点</p>
+          <ul>{% for f in d.focus %}<li>{{ f | markdownify | remove: '<p>' | remove: '</p>' }}</li>{% endfor %}</ul>
+        </div>
+        {%- endif -%}
+      </header>
+
+      {%- if d.tree -%}
+      {%- capture tree_md -%}{% include interview-tree/{{ d.id }}.md %}{%- endcapture -%}
+      <div class="iv-tree-wrap" id="{{ d.id }}-tree">
+        <div class="iv-tree-head">
+          <h3>知识树</h3>
+          <span class="iv-tree-tools">
+            <button type="button" data-iv-tree-expand="{{ d.id }}">全部展开</button>
+            <button type="button" data-iv-tree-collapse="{{ d.id }}">折叠到二级</button>
+          </span>
+        </div>
+        <div class="iv-tree" data-iv-tree="{{ d.id }}">{{ tree_md | markdownify }}</div>
+      </div>
+      {%- endif -%}
+
+      {%- for t in d.topics -%}
+      <article class="iv-topic" id="{{ d.id }}-{{ t.id }}" data-iv-topic>
+        <h3>{{ t.title }}</h3>
+        {%- if t.points -%}
+        <ul class="iv-points">{% for p in t.points %}<li>{{ p | markdownify | remove: '<p>' | remove: '</p>' }}</li>{% endfor %}</ul>
+        {%- endif -%}
+        {%- if t.questions.size > 0 -%}
+        <div class="iv-qs">
+          {%- for q in t.questions -%}
+          {%- capture qid -%}{{ d.id }}-{{ t.id }}-{{ forloop.index }}{%- endcapture -%}
+          <details class="iv-q" data-iv-q="{{ qid }}" data-level="{{ q.level }}" data-dir="{{ d.id }}">
+            <summary>
+              <span class="iv-q__level iv-level--{{ q.level }}">{{ q.level }}</span>
+              <span class="iv-q__text">{{ q.q }}</span>
+              <label class="iv-q__done" title="标记为已掌握"><input type="checkbox" data-iv-done="{{ qid }}"><span>掌握</span></label>
+            </summary>
+            <div class="iv-q__answer">{{ q.a | markdownify }}</div>
+          </details>
+          {%- endfor -%}
+        </div>
+        {%- endif -%}
+        {%- if t.resources -%}
+        <ul class="iv-res">
+          {%- for r in t.resources -%}
+          <li><span class="iv-res__type">{{ r.type }}</span><a href="{{ r.url }}"{% unless r.url contains '://' %}{% else %} target="_blank" rel="noopener"{% endunless %}>{{ r.title }}</a>{% if r.note %}<small>{{ r.note }}</small>{% endif %}</li>
+          {%- endfor -%}
+        </ul>
+        {%- endif -%}
+      </article>
+      {%- endfor -%}
+    </section>
+    {%- endfor -%}
+
+    <section class="iv-dir iv-library" id="iv-library">
+      <header class="iv-dir__head">
+        <p class="iv-dir__en">☰ Library</p>
+        <h2>综合资料库</h2>
+        <p class="iv-dir__summary">跨方向的题库仓库、课程与开放书。各子类下的资料只列与该子类最相关的条目。</p>
+      </header>
+      <ul class="iv-res iv-res--grid">
+        {%- for r in meta.banks -%}
+        <li><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title }}</a><small>{{ r.note }}</small></li>
+        {%- endfor -%}
+      </ul>
+    </section>
+
+    <section class="iv-dir iv-sources" id="iv-sources">
+      <header class="iv-dir__head">
+        <p class="iv-dir__en">※ Sources</p>
+        <h2>参考来源</h2>
+        <p class="iv-dir__summary">知识树与题目的选取参考了以下面经汇总与面试指南；答案由本站整理撰写，公式与结论以所附原论文为准。所有外链于 {{ meta.updated }} 检查可访问。</p>
+      </header>
+      <ol class="iv-sources__list">
+        {%- for r in meta.sources -%}<li><a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.title }}</a></li>{%- endfor -%}
+      </ol>
+    </section>
+  </div>
+</div>
+
+<div class="iv-quiz" data-iv-quiz-modal hidden>
+  <div class="iv-quiz__card" role="dialog" aria-modal="true" aria-labelledby="iv-quiz-q">
+    <div class="iv-quiz__top">
+      <span class="iv-quiz__meta" data-iv-quiz-meta></span>
+      <button type="button" class="iv-quiz__close" data-iv-quiz-close aria-label="关闭">×</button>
+    </div>
+    <h3 id="iv-quiz-q" data-iv-quiz-q></h3>
+    <p class="iv-quiz__hint" data-iv-quiz-hint>先自己说一遍答案，再点“看答案”。</p>
+    <div class="iv-quiz__answer" data-iv-quiz-a hidden></div>
+    <div class="iv-quiz__actions">
+      <button type="button" class="iv-btn" data-iv-quiz-reveal>看答案</button>
+      <button type="button" class="iv-btn" data-iv-quiz-done>已掌握，下一题</button>
+      <button type="button" class="iv-btn iv-btn--primary" data-iv-quiz-next>下一题</button>
+    </div>
+  </div>
+</div>

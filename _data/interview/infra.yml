@@ -1,0 +1,229 @@
+id: infra
+title: 训练 Infra
+en: Training Infra
+icon: "■"
+tree: true
+summary: 分布式训练系统方向：显存估算、各类并行、混合精度、通信、MFU 与故障恢复。面试特点是算账——显存、通信量、气泡率都要能当场算。
+focus:
+  - 16 字节/参数的显存账，以及 ZeRO-1/2/3 各省了什么。
+  - DP、TP、PP、SP/CP、EP 各自切什么、通信什么、通信量多大、放在机内还是机间。
+  - 1F1B 的气泡率公式；MFU 的定义和低 MFU 的排查路径。
+  - 一道系统设计：给定模型规模和卡数，设计并行方案并说明理由。
+topics:
+  - id: memory
+    title: 显存估算
+    points:
+      - "混合精度 + Adam：BF16 权重 2 + BF16 梯度 2 + FP32 主权重 4 + Adam m 4 + Adam v 4 = **16 字节/参数**（不含激活）。7B ≈ 112GB，70B ≈ 1.12TB。"
+      - "推理只需权重：BF16 2 字节/参数，再加 KV cache 和激活。"
+      - "激活显存（每层、不做重算）约 `s·b·h·(34 + 5·a·s/h)` 字节（Korthikanti et al.，s 序列长、b batch、h 隐藏维、a 头数），注意力分数项随 s² 增长；FlashAttention 去掉了 s² 项。"
+      - "激活重算（gradient checkpointing）：只保存每层输入，反向时重算，多花约 1/3 前向计算；选择性重算只重算注意力等显存大、计算便宜的部分。"
+      - "其他开销：临时 buffer、通信 buffer、CUDA context（约 0.5–1GB/卡）、显存碎片。"
+    questions:
+      - q: 全参微调一个 14B 模型需要多少显存？只做推理呢？
+        level: 基础
+        a: |
+          训练：`14B × 16 B = 224GB`（不含激活），至少需要 4 张 80GB 卡并用 ZeRO-3/FSDP 切分，再加激活和 buffer 实际更多。
+          推理：BF16 权重 `14B × 2 = 28GB`，加 KV cache（与 batch、长度成正比）和少量激活；INT8 约 14GB，INT4 约 7GB（另有量化 scale 开销）。
+      - q: 显存不够时，你会按什么顺序尝试哪些手段？
+        level: 基础
+        a: |
+          按“对速度影响从小到大”：
+          1. 减小 micro-batch，用梯度累积保持全局 batch。
+          2. 开启 FlashAttention（去掉 s² 激活）和选择性激活重算。
+          3. ZeRO-1 → ZeRO-2（切优化器状态、梯度），几乎不增加通信。
+          4. 全量激活重算。
+          5. ZeRO-3 / FSDP 切参数（通信增加约 1.5 倍）；或引入 TP/PP。
+          6. CPU/NVMe offload（ZeRO-Offload/Infinity），速度明显下降。
+          7. 更低精度（FP8 训练）或 8-bit 优化器。
+          同时检查是否有显存泄漏、碎片（`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`）、过长的序列。
+    resources:
+      - title: Reducing Activation Recomputation in Large Transformer Models
+        url: https://arxiv.org/abs/2205.05198
+        type: 论文
+      - title: Training Deep Nets with Sublinear Memory Cost（激活重算）
+        url: https://arxiv.org/abs/1604.06174
+        type: 论文
+      - title: The Ultra-Scale Playbook（Hugging Face，强烈推荐）
+        url: https://huggingface.co/spaces/nanotron/ultrascale-playbook
+        type: 教程
+      - title: stas00/ml-engineering（大模型训练工程开放书）
+        url: https://github.com/stas00/ml-engineering
+        type: 教程
+
+  - id: dp
+    title: 数据并行、ZeRO 与 FSDP
+    points:
+      - "DDP：每卡完整副本，反向后对梯度 all-reduce。ring all-reduce 每卡通信量约 `2·(N−1)/N·Ψ`（Ψ 为梯度字节数），与卡数基本无关。DDP 把梯度分桶，与反向计算重叠。"
+      - "ZeRO-1：切优化器状态；ZeRO-2：再切梯度（reduce-scatter 代替 all-reduce）；两者通信量与 DDP 相同（reduce-scatter + all-gather = all-reduce）。"
+      - "ZeRO-3：再切参数，前向和反向都要 all-gather 参数，总通信量约为 DDP 的 1.5 倍（`3Ψ` vs `2Ψ`），显存随卡数线性下降。"
+      - "FSDP 是 PyTorch 原生的 ZeRO-3 类实现，以 module 为单位包装（FSDP2 基于 DTensor 按参数切分）；支持 HYBRID_SHARD（机内切分、机间复制）以减少跨机通信。"
+      - "全局 batch = micro_batch × DP 数 × 梯度累积步数。"
+    questions:
+      - q: ZeRO-1/2/3 分别切了什么？通信量如何变化？
+        level: 基础
+        a: |
+          设参数量 Ψ、DP 数 N，混合精度 Adam：
+          - 基线 DDP：每卡 16Ψ 字节，通信 2Ψ（all-reduce 梯度）。
+          - ZeRO-1：优化器状态（12Ψ）切成 N 份 → `4Ψ + 12Ψ/N`，通信 2Ψ。
+          - ZeRO-2：梯度也切 → `2Ψ + 14Ψ/N`，梯度用 reduce-scatter，更新后 all-gather 参数，通信仍为 2Ψ。
+          - ZeRO-3：参数也切 → `16Ψ/N`，前向 all-gather + 反向 all-gather + 梯度 reduce-scatter，通信 3Ψ。
+          （通信量以元素为单位，忽略 (N−1)/N 系数。）
+      - q: 为什么 ZeRO-3 有时比 ZeRO-2 慢很多？
+        level: 进阶
+        a: |
+          ZeRO-3 每层前向和反向都要 all-gather 参数，通信量是 1.5 倍，而且通信变成细粒度、与计算强耦合：
+          - 跨机带宽低（如只有以太网或少量 IB）时，all-gather 无法被计算掩盖。
+          - micro-batch 小、计算量少时，通信占比高。
+          - 预取（prefetch）配置不当、包装粒度太细（通信次数多、每次数据量小）。
+          优化：增大 micro-batch；调整包装粒度与预取；用 HYBRID_SHARD（机内 ZeRO-3、机间 DDP）；或在模型能放下时退回 ZeRO-2 + TP。
+      - q: 解释 ring all-reduce 的过程和通信量。
+        level: 进阶
+        a: |
+          N 张卡组成环，数据切成 N 块。
+          1. **reduce-scatter**：N−1 步，每步每卡把一块发给下一张卡并累加，结束时每卡持有一块的完整求和结果。
+          2. **all-gather**：N−1 步，把各自的完整块传一圈，结束时每卡拥有全部结果。
+          每卡发送 `2·(N−1)/N·Ψ`，当 N 较大时趋近 2Ψ，与卡数无关，充分利用每条链路带宽。延迟项随 N 线性增长，大规模时会用树形或分层（机内 NVLink + 机间 IB）算法。
+    resources:
+      - title: ZeRO：Memory Optimizations Toward Training Trillion Parameter Models
+        url: https://arxiv.org/abs/1910.02054
+        type: 论文
+      - title: ZeRO-Offload
+        url: https://arxiv.org/abs/2101.06840
+        type: 论文
+      - title: PyTorch FSDP 论文
+        url: https://arxiv.org/abs/2304.11277
+        type: 论文
+      - title: DeepSpeed ZeRO 教程
+        url: https://www.deepspeed.ai/tutorials/zero/
+        type: 文档
+
+  - id: tp-pp
+    title: 张量并行、序列/上下文并行、流水线并行
+    points:
+      - "TP（Megatron）：MLP 第一层按列切、第二层按行切，中间无通信，层末一次 all-reduce；attention 按头切。每层前向 2 次、反向 2 次 all-reduce，通信频繁，一般限制在机内 NVLink（TP ≤ 8）。"
+      - "SP（Megatron 序列并行）：把 LayerNorm、Dropout 这些 TP 没切的部分沿序列维切开，all-reduce 拆成 reduce-scatter + all-gather，通信量不变、激活显存降为 1/TP。"
+      - "CP（上下文并行）/ Ring Attention：长序列时把序列切到多卡，K/V 块在环上传递并与计算重叠；Ulysses 用 all-to-all 把序列切分转换成按头切分。"
+      - "PP：按层切成 p 个 stage，micro-batch 流水执行。GPipe 先全前向再全反向；1F1B 交替执行，激活显存只需保留 p 个 micro-batch。气泡率 `(p−1)/(m+p−1)`（m 为 micro-batch 数），交错式（virtual stage v）降为约 `(p−1)/(v·m)` 量级。"
+      - "3D 并行配置经验：TP 在机内，PP 跨机（点对点通信量小），DP 在最外层；`GPU 总数 = TP × PP × DP`（MoE 还有 EP，CP 也计入）。"
+    questions:
+      - q: Megatron 的 MLP 为什么先按列切再按行切？
+        level: 进阶
+        a: |
+          MLP：`Y = GeLU(X·A)`，`Z = Y·B`。
+          - A 按列切成 `[A_1, A_2]`，每卡算 `Y_i = GeLU(X·A_i)`；GeLU 是逐元素的，可以各自计算，不需要通信。（若按行切 A，需要先求和再过 GeLU，多一次通信。）
+          - B 按行切，`Z = Σ Y_i·B_i`，每卡得到部分和，最后一次 all-reduce 得到 Z。
+          前向只需 1 次 all-reduce，反向在输入处也需 1 次。attention 同理：Q/K/V 按头列切，输出投影按行切。
+      - q: TP 和 PP 怎么选？
+        level: 基础
+        a: |
+          - TP：通信量大且在每层关键路径上，需要高带宽（NVLink），适合机内；可以切开单个放不下的大矩阵，降低单卡显存和延迟。TP 过大时每卡矩阵太小，GPU 利用率下降。
+          - PP：只在 stage 边界做点对点通信，通信量小，适合跨机；缺点是气泡，需要足够多的 micro-batch，且各 stage 负载要均衡（embedding 和 lm_head 层常导致不均）。
+          经验：机内 TP=8（或更小），跨机用 PP，再用 DP/ZeRO 扩展。
+      - q: 计算 1F1B 的流水线气泡率，怎么降低？
+        level: 进阶
+        a: |
+          p 个 stage、m 个 micro-batch，每个 micro-batch 前向+反向耗时 `t`，理想时间 `m·t`，气泡 `(p−1)·t`，
+          气泡率 = `(p−1)/(m+p−1)`（相对总时间）或 `(p−1)/m`（相对理想时间）。
+          降低：增加 m（增大全局 batch 或减小 micro-batch）；交错式 1F1B（每卡 v 个虚拟 stage，气泡缩小约 v 倍，代价是通信增加 v 倍）；Zero Bubble（把反向拆成对输入的梯度和对权重的梯度，用后者填气泡）；DualPipe（DeepSeek-V3，双向流水并与 EP 通信重叠）。
+      - q: 长序列（如 128K）训练怎么处理？
+        level: 进阶
+        a: |
+          激活显存随序列长度线性增长（FlashAttention 去掉了二次项），单卡放不下时：
+          - 上下文并行 / Ring Attention：序列切到多卡，每卡持有一段 Q，K/V 块在环上轮转，计算与通信重叠；需要处理因果 mask 导致的负载不均（zigzag 切分）。
+          - DeepSpeed Ulysses：all-to-all 把“按序列切”转为“按头切”，计算完再转回；并行度受头数限制。
+          - 再配合激活重算、FlashAttention 和逐步增加长度的训练课程。
+    resources:
+      - title: Megatron-LM（张量并行）
+        url: https://arxiv.org/abs/1909.08053
+        type: 论文
+      - title: Efficient Large-Scale LM Training on GPU Clusters（PTD-P、交错 1F1B）
+        url: https://arxiv.org/abs/2104.04473
+        type: 论文
+      - title: GPipe
+        url: https://arxiv.org/abs/1811.06965
+        type: 论文
+      - title: Zero Bubble Pipeline Parallelism
+        url: https://arxiv.org/abs/2401.10241
+        type: 论文
+      - title: Ring Attention
+        url: https://arxiv.org/abs/2310.01889
+        type: 论文
+      - title: huggingface/nanotron（简洁的 3D 并行实现）
+        url: https://github.com/huggingface/nanotron
+        type: 代码
+
+  - id: ep-precision
+    title: 专家并行、混合精度与 FP8
+    points:
+      - "EP：不同专家放在不同卡上，token 通过 all-to-all 分发到专家所在卡，计算后再 all-to-all 收回。通信量与 token 数 × 隐藏维 × top-k 成正比，跨机时是主要瓶颈。"
+      - "EP 优化：限制每个 token 最多路由到 M 个节点（DeepSeek-V3 node-limited routing）、计算与通信重叠（DualPipe）、专用的 all-to-all kernel（DeepEP）、冗余专家放置平衡负载。"
+      - "混合精度：前向/反向用 BF16，主权重与优化器状态 FP32，梯度归约有时用 FP32。"
+      - "FP8：E4M3（精度高，用于前向）与 E5M2（范围大，用于梯度）；需要缩放因子（per-tensor 延迟缩放，或 DeepSeek-V3 的细粒度 tile/block 缩放），并对累加做高精度提升。"
+    questions:
+      - q: MoE 训练中 EP 的通信在哪里？怎么优化？
+        level: 进阶
+        a: |
+          每个 MoE 层前向：dispatch all-to-all（token 发往专家所在卡）→ 专家计算 → combine all-to-all（结果发回）；反向对称再来两次。通信量约 `2 × tokens × k × hidden × bytes`（每方向），跨节点时受 IB 带宽限制。
+          优化：限制跨节点路由数；把机内 NVLink 转发与机间 IB 结合的分层 all-to-all；计算-通信重叠（拆 micro-batch 交错）；负载均衡减少等待；对 dispatch 数据做 FP8 压缩。
+      - q: FP8 训练需要注意什么？
+        level: 深挖
+        a: |
+          FP8 动态范围窄，必须配合缩放：per-tensor 缩放容易被离群值支配，DeepSeek-V3 用激活 1×128 tile、权重 128×128 block 的细粒度缩放；GEMM 累加在 Tensor Core 中精度有限，需要定期提升到 FP32 累加；主权重、优化器状态、部分敏感算子（embedding、输出层、归一化、注意力 softmax）保留高精度。监控 loss 与 BF16 基线的差距（DeepSeek-V3 报告相对误差低于 0.25%）。
+    resources:
+      - title: DeepSeek-V3 Technical Report（DualPipe、FP8、EP 通信）
+        url: https://arxiv.org/abs/2412.19437
+        type: 论文
+      - title: FP8 Formats for Deep Learning
+        url: https://arxiv.org/abs/2209.05433
+        type: 论文
+      - title: NVIDIA Transformer Engine 文档
+        url: https://docs.nvidia.com/deeplearning/transformer-engine/user-guide/index.html
+        type: 文档
+
+  - id: efficiency
+    title: MFU、通信排障与容错
+    points:
+      - "MFU = 实际达到的模型 FLOPs/秒 ÷ 硬件峰值；模型 FLOPs 按 `6·N·tokens`（加注意力项）计算，不含重算。HFU 包含重算的 FLOPs。大规模稠密训练 MFU 常见在 35%–55%。"
+      - "低 MFU 排查：用 profiler（PyTorch Profiler、Nsight Systems）看时间线——通信是否暴露（没有与计算重叠）、数据加载是否卡顿、kernel 是否碎片化（大量小 kernel、launch 开销）、流水线气泡、负载不均（MoE、变长序列）。"
+      - "NCCL 问题：超时（某卡卡死或慢节点、网络抖动、不同 rank 执行了不同的集合通信顺序）、环境变量（NCCL_DEBUG=INFO、NCCL_IB_* 配置）。"
+      - "容错：定期异步 checkpoint（先拷到 CPU 内存再后台写盘），节点故障自动检测与替换、从最近 checkpoint 恢复；大集群下故障是常态（Llama 3 报告 54 天内 419 次意外中断）。"
+    questions:
+      - q: 训练吞吐低（MFU 只有 20%），你怎么排查？
+        level: 进阶
+        a: |
+          1. **先确认计算方式**：MFU 分子是否正确（模型 FLOPs、实际 token 数，padding 是否计入）。
+          2. **profiling**：抓几个 step 的时间线，按“计算 / 通信 / 空闲”分类。
+          3. **通信**：通信是否和计算重叠；TP 是否跨机；DP 分桶大小；ZeRO-3 的预取。
+          4. **数据加载**：GPU 空闲时 CPU 是否在解码数据；增加 worker、预取、提前 tokenize。
+          5. **kernel 效率**：是否用了 FlashAttention、融合 kernel（RMSNorm、RoPE、SwiGLU）；矩阵维度是否为 64/128 的倍数；小 batch 导致 GEMM 低效。
+          6. **并行配置**：PP 气泡、TP 过大导致矩阵太小、MoE 负载不均、变长序列未打包（packing）。
+          7. **其他**：频繁的 `.item()`/同步、Python 开销（考虑 CUDA Graph、torch.compile）、慢节点拖慢整体。
+      - q: 千卡训练出现 NCCL timeout，怎么定位？
+        level: 进阶
+        a: |
+          - 看各 rank 最后完成的集合通信：是否有 rank 卡在不同的操作（代码分支不一致、某些 rank 提前退出或 OOM）。
+          - 找慢节点/坏卡：对比各 rank step 时间、GPU 温度和 ECC 错误、NVLink/IB 链路状态；用 NCCL tests 做 all-reduce 带宽测试定位异常节点。
+          - 网络：IB 端口降速、交换机拥塞、GID/HCA 配置错误。
+          - 开 `NCCL_DEBUG=INFO`、PyTorch 的 `TORCH_NCCL_ASYNC_ERROR_HANDLING` 与 flight recorder 记录集合通信历史。
+          - 恢复：剔除坏节点，从最近 checkpoint 重启。
+      - q: 设计一个支持万卡规模的大模型训练系统，需要考虑哪些方面？
+        level: 深挖
+        a: |
+          按层次回答：
+          1. **并行策略**：TP（机内）× PP（跨机）× DP/ZeRO × CP（长序列）× EP（MoE），根据模型大小与网络拓扑确定；给出一个具体例子并算显存。
+          2. **通信**：网络拓扑（胖树/轨道优化）、分层集合通信、计算通信重叠、梯度压缩/低精度通信。
+          3. **数据**：分布式数据加载、确定性的数据顺序（可恢复）、在线打包。
+          4. **稳定性**：loss spike 监控与回滚、数值精度策略。
+          5. **容错**：异步分布式 checkpoint、故障检测、热备节点、自动重启；估算 MTBF 和 checkpoint 间隔的权衡。
+          6. **可观测性**：MFU、每 rank step 时间、通信时间、硬件健康。
+          7. **成本**：总 GPU·时、存储、预期有效训练时间比例。
+    resources:
+      - title: The Llama 3 Herd of Models（基础设施、故障统计章节）
+        url: https://arxiv.org/abs/2407.21783
+        type: 论文
+      - title: xlite-dev/LeetCUDA（CUDA 学习笔记与 kernel 练习）
+        url: https://github.com/xlite-dev/LeetCUDA
+        type: 代码
+      - title: srush/GPU-Puzzles（CUDA 入门谜题）
+        url: https://github.com/srush/GPU-Puzzles
+        type: 代码

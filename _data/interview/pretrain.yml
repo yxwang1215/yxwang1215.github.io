@@ -1,0 +1,237 @@
+id: pretrain
+title: 预训练
+en: Pretraining
+icon: "▲"
+tree: true
+summary: 基座模型方向：数据、配方、稳定性、MoE、长上下文。2026 年的共同趋势是稀疏/MoE、长上下文、数据治理和训练稳定性。
+focus:
+  - 能讲清一条完整的数据流水线，以及“数据配比怎么定”的几种方法。
+  - Kaplan 与 Chinchilla 的结论差异；为什么现在的模型远超 Chinchilla 最优 token 数训练。
+  - loss spike 的排查思路和常见手段；MoE 负载均衡（辅助损失 vs 无辅助损失）。
+  - 学习率调度（cosine vs WSD）、优化器（AdamW、Muon）、μP 的动机。
+topics:
+  - id: data
+    title: 数据工程与配比
+    points:
+      - "典型流水线：抽取（HTML→文本）→ 语言识别 → 启发式过滤（长度、符号比例、重复行）→ 质量过滤（分类器/困惑度/LLM 打分）→ 去重（URL、精确、MinHash 近似）→ 安全/PII 过滤 → 领域标注 → 配比采样。"
+      - "去重收益：减少记忆、提升泛化与训练效率（Lee et al. 2021）。MinHash + LSH 做文档级近似去重；后缀数组做子串级去重。"
+      - "质量分类器：FineWeb-Edu 用 LLM 给教育价值打分再训练小分类器；DCLM 用 fastText 分类器（正例为高质量指令/问答数据）。"
+      - "配比方法：经验 + 小模型消融；DoReMi（小代理模型用 group DRO 学权重）；RegMix（训练大量小模型拟合回归，预测最优配比）；data mixing laws。"
+      - "后期退火（annealing）：在学习率衰减阶段提高高质量数据（数学、代码、指令类）比例，收益明显；也用来低成本评估新数据源的价值。"
+    questions:
+      - q: 设计一个预训练数据清洗流水线，每一步的目的和风险是什么？
+        level: 基础
+        a: |
+          按“粗 → 细、便宜 → 贵”排序：
+          1. **抽取**：trafilatura 等从 HTML 提正文，去掉导航、广告。风险：误删代码块、公式。
+          2. **语言识别**：fastText LID，按语种分流。
+          3. **启发式规则**：长度、平均词长、符号/数字比例、重复行/段落比例（Gopher rules、C4 rules）。风险：误伤特定领域（代码、表格）。
+          4. **去重**：URL 去重 → 精确哈希 → MinHash-LSH 近似去重；可以按 dump 内或全局去重，FineWeb 的经验是全局去重反而可能伤害效果，需要实验。
+          5. **质量过滤**：困惑度过滤（KenLM 在 Wikipedia 上训练）、分类器打分（FineWeb-Edu、DCLM）。风险：分布变窄、多样性下降。
+          6. **安全与隐私**：URL 黑名单、毒性分类器、PII 匿名化。
+          7. **基准去污染**：与评测集做 n-gram 重叠检测。
+          每一步都要用小模型训练（如 1B 模型训几十亿 token）做消融，看下游指标而不是只看留下了多少数据。
+      - q: 多个数据源的配比怎么定？
+        level: 进阶
+        a: |
+          - **经验起点**：参考公开报告（Llama 3：约 50% 通用知识、25% 数学推理、17% 代码、8% 多语言）。
+          - **小规模消融**：固定 token 预算，用小模型对比不同配比在下游任务上的表现。
+          - **DoReMi**：先训一个参考模型，再用 group DRO 训练代理模型，在超额损失大的域上加权，得到的权重用于大模型。
+          - **RegMix**：随机采样上百组配比训练小模型，用回归模型拟合“配比 → 验证损失”，找最优解。
+          - **上采样 / 重复的上限**：高质量小数据集可以重复多个 epoch，但一般 4 epoch 以内收益接近新数据，过多会退化。
+          - **分阶段**：前期多样性、后期退火阶段提高高质量数据占比。
+      - q: 合成数据在预训练中怎么用？有什么风险？
+        level: 进阶
+        a: |
+          用法：改写（rephrasing，把网页改写成问答、教科书风格）、教科书式生成（phi 系列）、数学/代码题目和解答合成、长文档拼接构造长上下文数据。
+          风险：多样性下降和分布收窄；“模型坍缩”（反复用自生成数据训练导致尾部分布丢失）；继承教师模型的错误和偏差；评测污染。
+          实践：与真实数据混合、控制比例；对合成数据做验证（代码可执行、数学答案可检验）；做多样性控制（多种模板、多种种子话题）。
+    resources:
+      - title: The FineWeb Datasets
+        url: https://arxiv.org/abs/2406.17557
+        type: 论文
+      - title: DataComp-LM（DCLM）
+        url: https://arxiv.org/abs/2406.11794
+        type: 论文
+      - title: Deduplicating Training Data Makes Language Models Better
+        url: https://arxiv.org/abs/2107.06499
+        type: 论文
+      - title: DoReMi
+        url: https://arxiv.org/abs/2305.10429
+        type: 论文
+      - title: RegMix
+        url: https://arxiv.org/abs/2407.01492
+        type: 论文
+
+  - id: scaling
+    title: Scaling Law 与训练配方
+    points:
+      - "训练计算量近似 `C ≈ 6·N·D`（N 参数量，D token 数；前向 2ND，反向 4ND）。"
+      - "Kaplan（2020）：固定算力下参数增长应快于数据。Chinchilla（2022）：N 和 D 应同比例增长，最优约 20 token/参数。差异来源之一是 Kaplan 没有对每个规模调学习率衰减到终点。"
+      - "现实中会远超 Chinchilla 最优（如 Llama 3 8B 训练 15T token，约 1900 token/参数），因为推理成本由模型大小决定，“推理最优”比“训练最优”更重要。"
+      - "学习率调度：warmup + cosine 衰减；WSD（Warmup-Stable-Decay，MiniCPM）在长平台期后快速衰减，便于中途续训和在不同 token 预算下复用。"
+      - "μP（Tensor Programs V）：按宽度缩放初始化和学习率，使小模型上调好的超参能直接迁移到大模型。"
+      - "优化器：AdamW 是默认；Muon 对二维权重矩阵的更新做正交化（Newton–Schulz 迭代），Moonlight/Kimi K2 等报告在大规模训练中取得更好的样本效率。"
+    questions:
+      - q: Chinchilla 和 Kaplan 的 scaling law 结论有什么不同？现在的模型为什么“过训练”？
+        level: 基础
+        a: |
+          Kaplan 认为算力增加时，参数量应增长得比数据快（N ∝ C^0.73）；Chinchilla 通过对每个规模单独调好学习率调度，得出 N 和 D 应等比例增长（各约 ∝ C^0.5），最优约每参数 20 token。
+          现在 8B 模型训 15T token，远超 Chinchilla 最优，原因是：模型要大规模部署，推理成本只和 N 有关，用更多训练算力换一个更小但同样强的模型更划算；同时 loss 仍在随 D 下降，并没有饱和。
+      - q: 估算训练一个 70B 模型、15T token 需要多少 GPU·天？
+        level: 进阶
+        a: |
+          `C = 6·N·D = 6 × 70e9 × 15e12 ≈ 6.3e24 FLOPs`。
+          H100 BF16 稠密峰值约 989 TFLOPS，假设 MFU 40%，单卡有效约 400 TFLOPS。
+          `6.3e24 / 4e14 ≈ 1.6e10 s·GPU ≈ 1.8e5 GPU·天`，约等于 4000 卡跑 45 天。
+          面试时重点是展示公式和假设（MFU、有效算力），数字量级对即可。
+      - q: WSD 学习率调度相对 cosine 有什么好处？
+        level: 进阶
+        a: |
+          cosine 需要事先确定总步数，中途想延长训练就得重新来；WSD 的稳定阶段学习率恒定，任何时刻都可以分叉出一个短的衰减阶段得到“完成”的模型，便于：（1）不确定 token 预算时持续训练；（2）用一次长训练做多个预算点的 scaling 实验；（3）在衰减阶段换高质量数据做退火。实验上 WSD 衰减后的 loss 与 cosine 相当或更好。
+      - q: μP 解决什么问题？
+        level: 深挖
+        a: |
+          标准参数化下，最优学习率会随模型宽度变化，导致小模型调好的超参不能直接用于大模型。μP 按宽度对不同层的初始化方差、学习率（以及输出层乘子）做特定缩放，使训练动态在宽度趋于无穷时保持稳定，最优超参在不同宽度间近似不变（μTransfer）。实践价值：在小模型上做超参搜索，节省大量算力。
+    resources:
+      - title: Scaling Laws for Neural Language Models（Kaplan）
+        url: https://arxiv.org/abs/2001.08361
+        type: 论文
+      - title: Training Compute-Optimal LLMs（Chinchilla）
+        url: https://arxiv.org/abs/2203.15556
+        type: 论文
+      - title: MiniCPM（WSD 调度）
+        url: https://arxiv.org/abs/2404.06395
+        type: 论文
+      - title: Tensor Programs V（μP / μTransfer）
+        url: https://arxiv.org/abs/2203.03466
+        type: 论文
+      - title: Muon is Scalable for LLM Training
+        url: https://arxiv.org/abs/2502.16982
+        type: 论文
+      - title: How to Scale Your Model（Google DeepMind 开放书）
+        url: https://jax-ml.github.io/scaling-book/
+        type: 教程
+
+  - id: stability
+    title: 训练稳定性
+    points:
+      - "常见症状：loss spike、loss 发散到 NaN、梯度范数暴涨、attention logits 增长（熵坍缩）、输出层 logits 漂移。"
+      - "常用手段：梯度裁剪（clip norm 1.0）、warmup、降低学习率、BF16 替代 FP16、QK-Norm、z-loss（惩罚 log Z 偏离 0）、去掉 bias、embedding 层缩放、调小 Adam 的 β2 或 ε。"
+      - "工程手段：spike 发生时回滚到之前的 checkpoint，跳过引起 spike 的数据批次后继续（PaLM 的做法）。"
+      - "排查时先区分数据问题（某批数据异常）与优化问题（学习率、精度、数值溢出），看 spike 是否可复现、是否与特定数据相关。"
+    questions:
+      - q: 训练中出现 loss spike，你会怎么排查和处理？
+        level: 进阶
+        a: |
+          1. **定位**：记录 spike 前后的 step、数据批次、各层梯度范数、参数范数、attention logits 最大值、Adam 状态。
+          2. **区分原因**：从 spike 前的 checkpoint 用相同数据重跑，能复现则可能是数据（检查那批数据：重复、乱码、超长）；换数据也出现则偏向优化/数值问题。
+          3. **短期处理**：回滚 + 跳过可疑数据批次；临时降低学习率。
+          4. **长期改进**：加 QK-Norm 或 z-loss 抑制 logits 增长；检查 warmup 和峰值学习率；Adam 的 ε 过小时更新量会在梯度很小时变得很大；embedding 和输出层用较小学习率；确保关键归约用 FP32。
+          5. **监控**：持续追踪 grad norm、update/param 比率，提前发现异常。
+      - q: 为什么大模型训练用 BF16 而不是 FP16？
+        level: 基础
+        a: |
+          BF16 有 8 位指数（与 FP32 相同）、7 位尾数；FP16 有 5 位指数、10 位尾数。BF16 动态范围大，几乎不会上溢/下溢，不需要 loss scaling，训练更稳；精度虽低，但对 SGD 类优化影响小。FP16 精度高但范围窄，需要动态 loss scaling，大模型训练中更容易出现溢出导致的 NaN。主权重和优化器状态通常仍保留 FP32。
+      - q: z-loss 是什么？
+        level: 深挖
+        a: |
+          在交叉熵之外加一项 `α · (log Z)²`，Z 是 softmax 的配分函数（logits 的 logsumexp）。它鼓励 log Z 接近 0，防止输出 logits 整体漂移变大导致数值不稳定。PaLM 使用了系数 1e-4。MoE 里也常对 router logits 加 z-loss 以稳定路由。
+    resources:
+      - title: Llama 3 报告（基础设施与稳定性章节）
+        url: https://arxiv.org/abs/2407.21783
+        type: 论文
+      - title: FP8 Formats for Deep Learning
+        url: https://arxiv.org/abs/2209.05433
+        type: 论文
+
+  - id: moe
+    title: MoE 混合专家
+    points:
+      - "结构：把 FFN 换成 E 个专家 + router；每个 token 选 top-k 专家，输出为门控加权和。总参数大、激活参数小。"
+      - "负载均衡：Switch/GShard 的辅助损失 `L_aux = α·E·Σ f_i·P_i`（f_i 为分到专家 i 的 token 比例，P_i 为平均路由概率）；容量因子 + token dropping。"
+      - "DeepSeek 无辅助损失均衡：给每个专家一个偏置 b_i 只用于 top-k 选择（不进门控权重），根据负载在线增减 b_i；再加极小的序列级辅助损失。"
+      - "DeepSeekMoE：细粒度专家（把专家切小、增加个数和 k）+ 共享专家（总是激活，吸收通用知识）。"
+      - "训练难点：路由坍缩、专家并行的 all-to-all 通信、负载不均导致的木桶效应、推理时显存占用大。"
+    questions:
+      - q: MoE 为什么要做负载均衡？有哪些方法？
+        level: 基础
+        a: |
+          不均衡的后果：（1）路由坍缩——少数专家被频繁选中、越训越强，形成正反馈，其他专家得不到训练；（2）专家并行时，负载重的 GPU 成为瓶颈，或超出容量的 token 被丢弃。
+          方法：
+          - **辅助损失**：`α·E·Σ f_i·P_i`，在均匀分配时最小；α 太大会干扰主任务。
+          - **容量因子**：每个专家最多处理 `capacity_factor × tokens/E` 个 token，超出的丢弃或走残差。
+          - **无辅助损失偏置**（DeepSeek-V3）：在 top-k 选择时给分数加 b_i，负载高就减小 b_i，负载低就增大；偏置不影响门控权重，因而不引入干扰梯度。
+          - **Expert choice 路由**：让专家选 token，天然均衡，但不适合自回归推理。
+          - 其他：router z-loss、噪声 top-k、细粒度专家 + 共享专家。
+      - q: MoE 和稠密模型相比，训练和推理上各有什么优缺点？
+        level: 进阶
+        a: |
+          训练：同样的激活参数和 FLOPs 下，MoE 总参数更多、样本效率更高、loss 更低；但需要专家并行，all-to-all 通信开销大，负载均衡和稳定性更难调。
+          推理：每 token 计算量小，但所有专家权重都要放在显存里，单卡/小 batch 时显存和带宽利用率差；大 batch 时专家被充分利用，吞吐优势明显。部署常用 EP + 大 batch，或把 prefill/decode 分开优化。
+      - q: 手写一个 top-k router（伪代码），说明门控权重怎么归一化。
+        level: 进阶
+        a: |
+          ```python
+          logits = x @ W_router            # [T, E]
+          probs = logits.softmax(-1)
+          topk_p, topk_idx = probs.topk(k, dim=-1)
+          topk_p = topk_p / topk_p.sum(-1, keepdim=True)   # 归一化（部分模型不做）
+          out = zeros_like(x)
+          for e in range(E):
+              tok, slot = (topk_idx == e).nonzero(as_tuple=True)
+              if len(tok): out[tok] += topk_p[tok, slot, None] * experts[e](x[tok])
+          # 辅助损失：f = 每个专家被选中的 token 比例，P = probs.mean(0)
+          aux = E * (f * P).sum()
+          ```
+          DeepSeek-V3 用 sigmoid 打分再在选中的专家间归一化；Mixtral 对 top-k 的 logits 做 softmax。
+    resources:
+      - title: Switch Transformers
+        url: https://arxiv.org/abs/2101.03961
+        type: 论文
+      - title: GShard
+        url: https://arxiv.org/abs/2006.16668
+        type: 论文
+      - title: DeepSeekMoE
+        url: https://arxiv.org/abs/2401.06066
+        type: 论文
+      - title: Auxiliary-Loss-Free Load Balancing
+        url: https://arxiv.org/abs/2408.15664
+        type: 论文
+      - title: Mixtral of Experts
+        url: https://arxiv.org/abs/2401.04088
+        type: 论文
+      - title: DeepSeek-V3 Technical Report
+        url: https://arxiv.org/abs/2412.19437
+        type: 论文
+
+  - id: midtrain
+    title: 继续预训练、中期训练与评测
+    points:
+      - "继续预训练（CPT）：在领域数据上接着训。主要风险是灾难性遗忘，常用方法是混入一定比例通用数据（replay）、用较小的峰值学习率并重新 warmup。"
+      - "Mid-training：在预训练和后训练之间，用更高质量、更接近下游的数据（数学、代码、推理链、长上下文、指令格式）继续训练，配合学习率退火。"
+      - "基座评测：困惑度/验证损失、知识（MMLU 类）、推理（GSM8K、MATH）、代码（HumanEval、MBPP）、长上下文（RULER）。小模型阶段可用 few-shot 或 cloze 形式让指标更平滑。"
+      - "评测污染：预训练数据与测试集重叠会虚高分数，要做 n-gram 去污染，并关注新出的、时间上晚于训练数据的基准。"
+    questions:
+      - q: 在领域数据上继续预训练，怎么避免通用能力遗忘？
+        level: 基础
+        a: |
+          - 数据回放：混入 10%–30% 的通用预训练数据（比例需实验确定）。
+          - 学习率：重新 warmup，峰值低于原预训练；稳定后衰减。
+          - 数据质量与格式：领域数据同样要清洗去重，避免格式单一。
+          - 监控：同时跟踪领域指标和通用基准，出现明显下降时调整配比。
+          - 也可以只在后训练阶段注入领域知识，或用 LoRA 等参数隔离方法降低遗忘（代价是知识注入能力受限）。
+      - q: 预训练阶段怎么评估模型？小模型指标不稳定怎么办？
+        level: 进阶
+        a: |
+          以验证集 loss（按域拆分）为主线指标，它平滑且与下游相关性高；下游任务选在小规模就有信号的（如 HellaSwag、ARC、PIQA 用 cloze/似然打分），避免依赖生成式评测。对数学/代码这种小模型接近随机的任务，可以看正确答案的对数似然或 pass@k，或者在退火后的 checkpoint 上评测。重要决策要多个种子、多个规模确认趋势。
+    resources:
+      - title: Llama 3 报告（预训练数据、退火、长上下文章节）
+        url: https://arxiv.org/abs/2407.21783
+        type: 论文
+      - title: Qwen3 Technical Report
+        url: https://arxiv.org/abs/2505.09388
+        type: 论文
+      - title: Stanford CS336：Language Modeling from Scratch
+        url: https://stanford-cs336.github.io/spring2025/
+        type: 课程

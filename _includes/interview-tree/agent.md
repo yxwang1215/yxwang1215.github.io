@@ -1,0 +1,45 @@
+- **RAG**
+  - 文档处理：解析（PDF、表格、图片 OCR）、清洗、元数据
+  - 切块：固定长度 + 重叠、按标题/段落、语义切块、父子块（小块检索、大块返回）
+  - 向量化：embedding 模型选择（多语言、领域）、维度、归一化、微调 embedding
+  - 索引：HNSW（图）、IVF（倒排聚类）、PQ 压缩；向量库（Milvus、FAISS、ES）
+  - 检索
+    - 稠密检索、稀疏检索（BM25）、混合检索与 RRF
+    - query 改写、多查询、HyDE、子问题分解
+    - 元数据过滤、权限控制（ACL 先过滤还是后过滤）
+  - 重排：cross-encoder reranker、LLM rerank、MMR 多样性
+  - 生成：上下文拼接顺序、引用标注、拒答（证据不足时）
+  - 进阶：GraphRAG、Agentic RAG（迭代检索）、长上下文 vs RAG 的取舍
+  - 评测：Recall@k、MRR、NDCG；忠实度、答案相关性、上下文精度（RAGAS 类指标）
+  - 问题定位：检索失败 vs 生成失败；lost in the middle
+- **Agent 基础**
+  - 定义：LLM + 工具 + 记忆 + 规划的循环
+  - 范式：ReAct、Plan-and-Execute、Reflexion（反思）、多 Agent 协作
+  - Agent vs Workflow 的选择
+  - 规划：任务分解、重规划、终止条件
+- **工具调用**
+  - Function Calling：JSON schema、参数校验、并行调用
+  - MCP：客户端/服务端、工具/资源/提示、与 Function Calling 的关系
+  - Skills / 渐进式披露：按需加载工具说明以节省上下文
+  - 工具设计：清晰的名称和描述、可操作的错误信息、幂等性、超时与重试
+  - 代码执行与沙箱
+- **上下文工程与记忆**
+  - 上下文预算管理：工具输出截断/摘要、历史压缩、子 Agent 隔离
+  - 短期记忆（对话上下文）vs 长期记忆（外部存储、向量检索、用户画像）
+  - 记忆写入与更新策略、遗忘
+  - 长任务中的目标保持（计划文件、进度记录）
+- **可靠性与安全**
+  - 死循环防护：步数/预算上限、重复调用检测
+  - 提示注入：直接/间接注入，工具返回内容不可信
+  - 权限与 HITL：高风险操作人工确认、最小权限
+  - 断点恢复与状态持久化
+  - 可观测性：轨迹日志、成本追踪
+- **评测**
+  - 基准：SWE-bench、WebArena、τ-bench、BFCL、GAIA
+  - 指标：成功率、pass@k、pass^k、步数、成本
+  - 轨迹级检查与违规检测
+  - LLM-as-a-Judge 的偏差与校准
+- **Agent 训练（与后训练 · Agentic RL 呼应）**
+  - 轨迹数据合成与筛选（成功轨迹 SFT）
+  - 多轮 RL：环境、奖励、损失 mask
+  - 工具使用能力的数据构造（Toolformer 式自监督）

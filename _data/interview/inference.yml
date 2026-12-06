@@ -1,0 +1,236 @@
+id: inference
+title: 推理优化
+en: Inference
+icon: "▶"
+tree: true
+summary: 推理引擎与模型压缩方向：KV cache、调度、PD 分离、量化、投机解码、长上下文。面试特点是“为什么 decode 是 memory-bound”这条主线贯穿始终。
+focus:
+  - prefill 与 decode 的计算特征差异，能用 roofline / 算术强度解释。
+  - KV cache 大小的公式和一个具体例子；PagedAttention、prefix caching 解决什么问题。
+  - continuous batching、chunked prefill、PD 分离之间的演进关系。
+  - 量化方法（GPTQ、AWQ、SmoothQuant、FP8、KV 量化）的取舍；投机解码为什么无损、何时失效。
+  - 一道服务系统设计：给定模型、QPS、延迟 SLO 和 GPU 预算。
+topics:
+  - id: basics
+    title: 推理基础与性能指标
+    points:
+      - "两阶段：prefill 一次处理整个 prompt，矩阵乘为 GEMM，计算密集；decode 每步一个 token，矩阵乘退化为 GEMV，需要读全部权重和 KV cache，访存密集。"
+      - "算术强度 = FLOPs / 访存字节。batch=1 的 decode 每个权重参数（2 字节）只做 2 次 FLOP，强度约 1，远低于 H100 的“屋脊点”（约 989 TFLOPS / 3.35 TB/s ≈ 295）。增大 batch 才能把 decode 推向计算密集。"
+      - "单卡 decode 速度上限约 `显存带宽 / (权重字节 + 每步读的 KV 字节)`：如 7B BF16（14GB）在 3.35TB/s 下约 240 token/s（batch=1，理想值）。"
+      - "指标：TTFT（首 token 延迟，主要受 prefill 与排队影响）、TPOT/ITL（每输出 token 延迟）、吞吐（token/s）、goodput（满足 SLO 的请求吞吐）、P99 延迟。"
+    questions:
+      - q: 为什么说 decode 是 memory-bound？怎么定量说明？
+        level: 基础
+        a: |
+          decode 每生成一个 token，都要从 HBM 读出全部权重（7B BF16 = 14GB）和该请求的 KV cache，但只做 `2·N` 次 FLOP（每参数一次乘加）。算术强度约 `2N FLOP / 2N 字节 = 1 FLOP/字节`，而 H100 的计算/带宽比约 295 FLOP/字节，GPU 绝大部分时间在等数据。
+          所以 decode 优化的方向都是“每读一次权重做更多事”或“少读”：增大 batch（多个请求共享一次权重读取）、量化（少读字节）、GQA/MLA 与 KV 压缩（少读 KV）、投机解码（一次读权重验证多个 token）。
+      - q: 一个 token 的生成为什么不是越往后越贵很多？第 500 个 token 比第 1 个贵多少？
+        level: 基础
+        a: |
+          有 KV cache 时，第 t 步只需计算新 token 的 Q/K/V 并与已缓存的 t 个 K/V 做注意力，注意力计算和读取量随 t 线性增长，而权重读取（占大头）是固定的。对短上下文，第 500 个 token 的成本主要仍是读权重，只比第 1 个略贵；长上下文（如 32K+）时 KV 读取会成为主要开销。没有 KV cache 时每一步都要重算整个前缀，成本随 t 线性增长，总成本二次增长。
+    resources:
+      - title: Transformer Inference Arithmetic（kipply）
+        url: https://kipp.ly/transformer-inference-arithmetic/
+        type: 博客
+      - title: How to Scale Your Model（推理与 roofline 章节）
+        url: https://jax-ml.github.io/scaling-book/
+        type: 教程
+      - title: xlite-dev/Awesome-LLM-Inference（推理论文清单）
+        url: https://github.com/xlite-dev/Awesome-LLM-Inference
+        type: 清单
+
+  - id: kvcache
+    title: KV Cache、PagedAttention 与前缀缓存
+    points:
+      - "每 token KV 大小 = `2 × 层数 × KV 头数 × head_dim × 字节数`。例：32 层、8 个 KV 头、head_dim 128、BF16 → 128KB/token；4K 上下文单请求 512MB。"
+      - "PagedAttention（vLLM）：把 KV cache 按固定大小的 block（如 16 token）分配，用块表把逻辑块映射到物理块，像操作系统分页。消除预分配和外部碎片（原论文显存浪费从 60%–80% 降到 4% 以下），支持共享（并行采样、beam search 写时复制）。"
+      - "前缀缓存：多个请求共享相同前缀（system prompt、多轮历史、few-shot）时复用已算好的 KV。SGLang 的 RadixAttention 用基数树管理，LRU 淘汰。"
+      - "KV 进一步压缩：GQA/MLA（结构）、KV 量化（FP8、KIVI 的 2-bit：K 按通道、V 按 token 量化）、淘汰/选择（StreamingLLM 的 attention sink + 滑动窗口、H2O 累积注意力、SnapKV 按观察窗口选择）、卸载到 CPU/SSD。"
+    questions:
+      - q: 算一下 Llama-3-70B 在 8K 上下文、batch=32 时的 KV cache 大小。
+        level: 基础
+        a: |
+          Llama-3-70B：80 层、8 个 KV 头（GQA）、head_dim 128，BF16。
+          每 token：`2 × 80 × 8 × 128 × 2 = 327,680 B ≈ 320KB`。
+          总量：`320KB × 8192 × 32 ≈ 80GB`。
+          对比权重 140GB（BF16）——KV cache 已经和权重同一量级。如果是 MHA（64 个头），会再大 8 倍，这就是 GQA 的意义。
+      - q: PagedAttention 解决了什么问题？代价是什么？
+        level: 基础
+        a: |
+          问题：传统实现按最大长度为每个请求预分配连续 KV 空间，输出长度未知导致大量内部碎片和预留浪费，不同请求之间还有外部碎片，batch 无法做大。
+          方案：按块分配、按需增长，块在物理上不连续，通过块表索引；释放后可立刻复用；多个序列可共享块（引用计数 + 写时复制）。
+          代价：注意力 kernel 需要按块表间接寻址，实现更复杂，有少量额外开销；块大小需要权衡（太小则索引开销大，太大则尾块浪费）。
+      - q: 为什么推理时常用左 padding？
+        level: 基础
+        a: |
+          静态 batch 的 HF 风格生成中，所有序列从同一个位置开始续写。右 padding 时短序列的最后一个真实 token 后面是 pad，新生成的 token 会接在 pad 之后，位置不连续、取到错误的“最后一个 token”的 logits。左 padding 让所有序列的末尾对齐，可以统一取最后一个位置的输出并追加新 token（配合 attention mask 和正确的 position_ids）。现代引擎（vLLM 等）使用不 padding 的打包方式，问题自然消失。
+      - q: 长上下文推理中 KV cache 太大，有哪些方法？各自的风险？
+        level: 进阶
+        a: |
+          - **结构**：GQA/MQA/MLA，需在训练时决定。
+          - **量化**：FP8 KV 几乎无损；INT4/2-bit（KIVI）需要分组和离群值处理，长推理链上误差可能累积。
+          - **淘汰/稀疏**：StreamingLLM（保留开头的 attention sink + 最近窗口），适合流式但丢失中间信息；H2O、SnapKV 依据注意力分数选重要 token，风险是后续问题需要被丢弃的信息（查询无关的压缩尤其危险）。
+          - **稀疏注意力**：保留全部 KV 但每步只读取部分块（Quest、NSA、MoBA 一类），省带宽不省显存。
+          - **卸载与分层存储**：KV 放 CPU/SSD，按需取回，需要与计算重叠。
+          评测要用 RULER、LongBench 这类需要多处检索与推理的任务，大海捞针过于简单。
+    resources:
+      - title: vLLM / PagedAttention
+        url: https://arxiv.org/abs/2309.06180
+        type: 论文
+      - title: SGLang（RadixAttention）
+        url: https://arxiv.org/abs/2312.07104
+        type: 论文
+      - title: StreamingLLM（Attention Sinks）
+        url: https://arxiv.org/abs/2309.17453
+        type: 论文
+      - title: H2O
+        url: https://arxiv.org/abs/2306.14048
+        type: 论文
+      - title: SnapKV
+        url: https://arxiv.org/abs/2404.14469
+        type: 论文
+      - title: KIVI
+        url: https://arxiv.org/abs/2402.02750
+        type: 论文
+      - title: Native Sparse Attention
+        url: https://arxiv.org/abs/2502.11089
+        type: 论文
+
+  - id: scheduling
+    title: 批处理调度与 PD 分离
+    points:
+      - "静态批处理：整个 batch 等最长序列结束。continuous batching（Orca 的 iteration-level scheduling）：每个 decode 步都可以加入新请求、移除已完成请求，GPU 利用率大幅提升。"
+      - "prefill 与 decode 混在一起会互相干扰：长 prompt 的 prefill 会让正在 decode 的请求卡顿（TPOT 抖动）。chunked prefill（SARATHI）把长 prefill 切块，与 decode 组成混合 batch，平滑延迟。"
+      - "PD 分离（DistServe、Splitwise、Mooncake）：prefill 和 decode 放到不同的 GPU 池，各自选择最优并行度和 batch，避免干扰；代价是 KV cache 需要从 prefill 节点传到 decode 节点（需要高速网络，或按层流水传输）。"
+      - "调度目标是在 TTFT 和 TPOT 的 SLO 下最大化 goodput；常见策略还有优先级、抢占（重算或换出 KV）、前缀感知路由（把相同前缀的请求路由到已缓存的实例）。"
+    questions:
+      - q: continuous batching 相比静态批处理的优势？
+        level: 基础
+        a: |
+          静态批处理中 batch 内请求输出长度差异大，先完成的请求占着位置空转，新请求要等整个 batch 结束才能进入，GPU 利用率低、排队延迟高。continuous batching 在每个迭代边界调度：完成的请求立即退出、新请求立即加入（先做 prefill），batch 始终保持满载。配合 PagedAttention 动态分配 KV，吞吐可提升数倍。
+      - q: 什么是 PD 分离？为什么能提升吞吐？什么时候不划算？
+        level: 进阶
+        a: |
+          把 prefill（计算密集）和 decode（访存密集）部署到不同实例：
+          - 消除干扰：decode 不再被长 prefill 打断，TPOT 稳定；prefill 不需要和 decode 抢 batch。
+          - 独立优化：prefill 用更大 TP 降低 TTFT，decode 用更大 batch 提高带宽利用率；两边实例数按负载比例独立扩缩。
+          - 在相同 SLO 下 goodput 更高（DistServe 报告了数倍的提升）。
+          不划算的情况：KV 传输带宽不够（跨机只有低速网络）、请求很短（传输开销占比高）、规模太小无法分别打满两个池。KV 传输通常按层流水，与 prefill 计算重叠。
+      - q: 设计一个服务：70B 模型、1 万并发用户、TTFT < 500ms，GPU 预算固定。
+        level: 深挖
+        a: |
+          1. **算显存**：70B BF16 权重 140GB → 至少 2 张 80GB；FP8 权重 70GB。KV 按 320KB/token 估算并发容量。
+          2. **量化**：FP8 权重 + FP8 KV（质量损失小），单实例可用 TP=4 或 TP=8 留足 KV 空间。
+          3. **引擎**：vLLM/SGLang，continuous batching + PagedAttention + chunked prefill。
+          4. **前缀缓存**：system prompt、多轮历史复用，配合前缀感知路由。
+          5. **PD 分离**：若 prompt 长、TTFT 要求严格，prefill 池与 decode 池分开按比例扩缩。
+          6. **流量控制**：按 token 预算做准入控制、排队与限流，超出容量时降级到更小模型。
+          7. **监控**：TTFT/TPOT 的 P50/P99、KV 利用率、抢占率、goodput。
+          追问“预算砍半”：INT4 权重（需要质量评估）、缩短最大上下文、更严格的限流、投机解码降低 TPOT、把部分流量路由到小模型。
+    resources:
+      - title: DistServe
+        url: https://arxiv.org/abs/2401.09670
+        type: 论文
+      - title: Splitwise
+        url: https://arxiv.org/abs/2311.18677
+        type: 论文
+      - title: Mooncake（KVCache 为中心的分离式架构）
+        url: https://arxiv.org/abs/2407.00079
+        type: 论文
+      - title: SARATHI（chunked prefill）
+        url: https://arxiv.org/abs/2308.16369
+        type: 论文
+      - title: vllm-project/vllm
+        url: https://github.com/vllm-project/vllm
+        type: 代码
+      - title: sgl-project/sglang
+        url: https://github.com/sgl-project/sglang
+        type: 代码
+
+  - id: quant
+    title: 量化
+    points:
+      - "分类：权重量化（W4A16、W8A16，主要省显存和带宽，利好 decode）与权重+激活量化（W8A8、FP8，利用低精度 Tensor Core，利好计算密集的 prefill/大 batch）；PTQ（训练后量化）与 QAT（量化感知训练）。"
+      - "粒度：per-tensor、per-channel、per-group（如每 128 个元素一组 scale）。组越细误差越小，scale 开销越大。"
+      - "GPTQ：逐层、逐列量化，用二阶信息（Hessian 逆）把量化误差补偿到尚未量化的列。AWQ：激活大的通道对应的权重更重要，按激活幅度对通道做缩放保护显著权重，无需反向传播。"
+      - "SmoothQuant：激活有离群通道难以量化，权重容易量化；把激活的尺度通过数学等价的缩放“迁移”到权重上：`Y = (X·diag(s)^{-1})·(diag(s)·W)`。"
+      - "离群值是 LLM 量化的核心难点：少数通道的激活值比其他大 100 倍，直接 INT8 会严重损失精度。"
+    questions:
+      - q: INT8 和 INT4 量化分别适合什么场景？GPTQ、AWQ、SmoothQuant 怎么选？
+        level: 进阶
+        a: |
+          - **W8A8（SmoothQuant、FP8）**：权重和激活都低精度，能用 INT8/FP8 Tensor Core，提升计算吞吐，适合高并发、prefill 占比高的服务；精度损失通常很小。
+          - **W4A16（GPTQ、AWQ）**：只压权重，显存减至约 1/4，decode 带宽压力大幅降低，适合显存受限、小 batch、端侧；计算时需要反量化，大 batch 下收益变小。
+          - GPTQ 用 Hessian 补偿误差，精度好但需要校准数据且对校准集有一定敏感性；AWQ 更简单、泛化好、对指令模型和多模态更稳；SmoothQuant 解决激活离群值，是 W8A8 的基础。
+          - 选择时先确定瓶颈（带宽还是计算），再在目标任务上评测（困惑度不够，要看下游任务，尤其是数学和长文本）。
+      - q: 为什么 LLM 的激活难量化？
+        level: 进阶
+        a: |
+          大模型的激活中存在系统性的离群通道（少数固定维度的数值远大于其他维度），且随模型规模增大而更明显。per-tensor 的 INT8 量化时 scale 由离群值决定，其余正常值都被压到很少几个量化级上，精度损失很大。解决：per-token/per-channel 混合粒度、离群值单独用高精度（LLM.int8()）、SmoothQuant 把难度转移到权重、旋转变换（QuaRot、SpinQuant 一类，用正交矩阵把离群值打散）。
+    resources:
+      - title: GPTQ
+        url: https://arxiv.org/abs/2210.17323
+        type: 论文
+      - title: AWQ
+        url: https://arxiv.org/abs/2306.00978
+        type: 论文
+      - title: SmoothQuant
+        url: https://arxiv.org/abs/2211.10438
+        type: 论文
+      - title: QLoRA（NF4 数据类型）
+        url: https://arxiv.org/abs/2305.14314
+        type: 论文
+
+  - id: specdec
+    title: 投机解码与采样
+    points:
+      - "投机解码：小模型（draft）先生成 k 个候选 token，大模型一次前向并行验证；按 `min(1, p(x)/q(x))` 接受，拒绝时从 `norm(max(0, p−q))` 重采样。可以证明输出分布与大模型完全一致。"
+      - "加速比取决于接受率 α 和 draft 开销：期望每轮接受 `(1−α^{k+1})/(1−α)` 个 token。decode 是 memory-bound，验证 k 个 token 的成本接近生成 1 个。"
+      - "变体：Medusa（多个解码头 + 树形注意力验证）、EAGLE 系列（在特征层面做自回归 draft，接受率高）、自投机（层跳过）、n-gram/检索式 draft（无需模型，适合代码和重复性文本）。"
+      - "失效场景：大 batch 下 GPU 已接近计算饱和，验证的额外计算不再“免费”；draft 与目标模型分布差异大（接受率低）；高温采样；draft 占用额外显存和 KV。"
+      - "采样：temperature 缩放 logits；top-k 保留概率最高的 k 个；top-p（nucleus）保留累计概率达到 p 的最小集合；repetition penalty；beam search 多用于翻译等确定性任务，开放生成中容易退化。"
+    questions:
+      - q: 投机解码为什么能保证输出分布不变？
+        level: 进阶
+        a: |
+          对 draft 采样的 x ~ q，以概率 `min(1, p(x)/q(x))` 接受，否则从残差分布 `p'(x) = max(0, p(x) − q(x)) / Z` 重新采样。
+          最终 x 的概率 = `q(x)·min(1, p/q) + (1 − β)·p'(x)`，其中 `β = Σ min(q, p)` 是总接受率，`1−β = Σ max(0, p−q) = Z`。
+          第一项 = `min(q, p)`，第二项 = `max(0, p−q)`，相加正好是 `p(x)`。贪心解码时等价于“draft 的 token 与大模型 argmax 一致就接受”。
+      - q: 什么情况下投机解码没用甚至变慢？
+        level: 进阶
+        a: |
+          1. 大 batch 高吞吐场景：decode 本身已接近计算饱和，验证多个 token 的计算开销变成真实成本。
+          2. 接受率低：draft 模型太弱、任务分布与 draft 不匹配、采样温度高。
+          3. draft 模型本身不够快（比如与目标模型相差不大），或与目标模型共享 GPU 导致资源竞争。
+          4. 长上下文下 draft 也需要维护 KV cache，显存开销增加。
+          所以生产中常按负载动态开关投机解码，或调整候选长度 k。
+      - q: 手写 top-p 采样。
+        level: 基础
+        a: |
+          ```python
+          def top_p_sample(logits, p=0.9, temperature=1.0):
+              probs = torch.softmax(logits / temperature, dim=-1)
+              sorted_p, idx = probs.sort(descending=True)
+              cum = sorted_p.cumsum(-1)
+              mask = cum - sorted_p > p        # 移除累计概率已超过 p 之后的 token（保留第一个越过 p 的）
+              sorted_p[mask] = 0
+              sorted_p /= sorted_p.sum(-1, keepdim=True)
+              choice = torch.multinomial(sorted_p, 1)
+              return idx.gather(-1, choice)
+          ```
+    resources:
+      - title: Fast Inference from Transformers via Speculative Decoding（Leviathan et al.）
+        url: https://arxiv.org/abs/2211.17192
+        type: 论文
+      - title: Accelerating LLM Decoding with Speculative Sampling（Chen et al.）
+        url: https://arxiv.org/abs/2302.01318
+        type: 论文
+      - title: Medusa
+        url: https://arxiv.org/abs/2401.10774
+        type: 论文
+      - title: EAGLE
+        url: https://arxiv.org/abs/2401.15077
+        type: 论文
+      - title: EAGLE-3
+        url: https://arxiv.org/abs/2503.01840
+        type: 论文

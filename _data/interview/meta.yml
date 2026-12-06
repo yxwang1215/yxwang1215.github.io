@@ -1,0 +1,77 @@
+updated: "2026-12-06"
+order: [foundations, pretrain, posttrain, infra, inference, multimodal, agent, coding, strategy]
+trends:
+  - 后训练是追问最深的方向：PPO/DPO/GRPO 公式、优势与 KL、reward hacking 必须能推能讲；GRPO 的改进（DAPO、Dr.GRPO、GSPO）成为常见追问。
+  - 异步 rollout、Agentic RL 的奖励粒度与信用分配、用户模拟器、在线蒸馏开始出现在 RL 岗面试中。
+  - 基座方向集中在稀疏/MoE、长上下文、数据治理和训练稳定性；公司自家技术报告（DeepSeek-V3 的无辅助损失均衡、MLA、FP8）是常见题源。
+  - 推理方向围绕 KV cache 计算、PagedAttention、PD 分离、量化与投机解码；系统设计题常给出模型、并发和延迟 SLO。
+  - Agent 相关问题占比上升：上下文工程、工具调用（MCP/Skills）、权限与 HITL、评测闭环。
+  - 手撕从 MHA/softmax 扩展到 AdamW、PPO/GRPO 训练循环；部分笔试加入 SQL 和传统 ML。
+banks:
+  - title: wdndev/llm_interview_note
+    url: https://github.com/wdndev/llm_interview_note
+    note: 大模型算法（应用）工程师知识与面试题，中文，覆盖面最广之一
+  - title: km1994/LLMs_interview_notes
+    url: https://github.com/km1994/LLMs_interview_notes
+    note: 大模型算法工程师面试题整理
+  - title: datawhalechina/happy-llm
+    url: https://github.com/datawhalechina/happy-llm
+    note: 从零构建大模型的系统教程（Datawhale）
+  - title: datawhalechina/so-large-lm
+    url: https://github.com/datawhalechina/so-large-lm
+    note: 大模型基础知识
+  - title: mlabonne/llm-course
+    url: https://github.com/mlabonne/llm-course
+    note: 带路线图与 Colab 的 LLM 课程
+  - title: rasbt/LLMs-from-scratch
+    url: https://github.com/rasbt/LLMs-from-scratch
+    note: 用 PyTorch 一步步实现 GPT
+  - title: karpathy/nn-zero-to-hero
+    url: https://github.com/karpathy/nn-zero-to-hero
+    note: Karpathy 系列课程
+  - title: stas00/ml-engineering
+    url: https://github.com/stas00/ml-engineering
+    note: 大模型训练与推理工程开放书（Infra 必读）
+  - title: Hugging Face Ultra-Scale Playbook
+    url: https://huggingface.co/spaces/nanotron/ultrascale-playbook
+    note: 分布式训练从 1 卡到上千卡的系统讲解
+  - title: How to Scale Your Model
+    url: https://jax-ml.github.io/scaling-book/
+    note: 算账、roofline、并行与推理（Google DeepMind）
+  - title: Stanford CS336
+    url: https://stanford-cs336.github.io/spring2025/
+    note: 从零构建语言模型（含作业）
+  - title: Hugging Face LLM Course
+    url: https://huggingface.co/learn/llm-course
+    note: Transformers 生态入门到微调
+  - title: Chip Huyen：ML Interviews Book
+    url: https://huyenchip.com/ml-interviews-book/
+    note: 机器学习面试通用方法论（英文）
+  - title: alirezadir/AIMLInterviews
+    url: https://github.com/alirezadir/AIMLInterviews
+    note: 生成式 AI、Agent、ML 系统设计面试指南（英文）
+  - title: Hannibal046/Awesome-LLM
+    url: https://github.com/Hannibal046/Awesome-LLM
+    note: 大模型论文与资源清单
+  - title: Lil'Log（Lilian Weng 博客）
+    url: https://lilianweng.github.io/
+    note: RL、对齐、推理、Agent 等主题的高质量综述
+sources:
+  - title: 2025—2026 国内大模型算法岗招聘、面经与笔试汇总（keepkeen）
+    url: https://keepkeen.github.io/blog/llm-recruit-interview-roundup/
+  - title: 大模型与 AI Agent 面试题汇编：265 道大厂真题（面灵AI）
+    url: https://www.mianlingai.com/topics/llm-agent-interview-questions-2026/
+  - title: RLHF and Post-Training Interview Topics：A 2026 Specialist Track（techinterview.org）
+    url: https://www.techinterview.org/post/3233475333/rlhf-post-training-interview-topics-2026/
+  - title: Advanced LLM training & post-training — interview-grade map（posttrainllm）
+    url: https://posttrainllm.com/docs/learn/advanced-llm-training/
+  - title: Post-training interview questions（AI Engineering from Scratch）
+    url: https://aiengineeringfromscratch.com/interviews/post-training
+  - title: What is asked in an LLM Inference Engineer interview?（Outcome School）
+    url: https://outcomeschool.com/blog/llm-inference-engineer-interview
+  - title: LLM Inference Interview Questions（DataScienceHired）
+    url: https://datasciencehired.com/blog/llm-inference-interview-questions/
+  - title: 大模型训练系统与分布式训练面试（zlfuu531/llm-study）
+    url: https://github.com/zlfuu531/llm-study/blob/main/17_%E5%A4%A7%E6%A8%A1%E5%9E%8B%E8%AE%AD%E7%BB%83%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%AD%E7%BB%83%E9%9D%A2%E8%AF%95.md
+  - title: AI infra 面试收录（博客园）
+    url: https://www.cnblogs.com/xmwblogs/p/19669357

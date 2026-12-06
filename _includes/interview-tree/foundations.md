@@ -1,0 +1,100 @@
+- **Transformer 整体结构**
+  - Encoder-only / Decoder-only / Encoder-Decoder
+    - BERT（MLM，双向）、T5（span corruption，seq2seq）、GPT（因果 LM）
+    - Decoder-only 成为主流的原因：训练目标统一、KV cache 友好、ICL 能力、工程生态
+    - Prefix LM：前缀双向、生成部分因果（GLM、UniLM）
+  - 一个 Block 的数据流
+    - 输入 embedding（+ 位置信息）→ N × [Norm → Attention → 残差 → Norm → FFN → 残差] → Final Norm → LM Head
+    - 残差流（residual stream）视角：每层向主干写入增量
+  - 参数量与计算量
+    - 每层参数：Attention `4d²`（MHA）/ `2d² + 2d·d_kv`（GQA）；FFN `8d²`（4d 中间维）或 `3·d·d_ff`（SwiGLU）
+    - 总参数 ≈ `12·L·d²` + 词表 `V·d`（不共享时 ×2）
+    - 前向 FLOPs ≈ `2·N` / token + 注意力 `2·L·s·d`（每 token，s 为上下文长度）
+    - 训练 FLOPs ≈ `6·N·D`
+- **注意力机制**
+  - Scaled Dot-Product Attention
+    - 公式 `softmax(QKᵀ/√d_k + M)V`
+    - 缩放因子 √d_k：控制点积方差，防止 softmax 饱和
+    - mask：padding mask、因果 mask、文档内 mask（packing 时防止跨文档注意）
+    - softmax 数值稳定：减最大值；online softmax（流式维护 max 与 sum）
+  - 多头注意力 MHA
+    - 多个子空间并行，`head_dim = d / h`
+    - 多头的作用：不同头关注不同模式（位置、语法、指代）；部分头可剪枝
+  - KV 头共享
+    - MQA：所有 Q 头共享 1 组 KV
+    - GQA：g 组共享，`n_kv_heads = g`；从 MHA checkpoint 通过均值池化 KV 头 uptrain
+    - KV cache 缩减比例 = `n_heads / n_kv_heads`
+  - MLA（Multi-head Latent Attention）
+    - KV 联合低秩压缩：`c_KV = W_DKV·h`，只缓存 c_KV
+    - Q 也做低秩压缩（训练时省激活）
+    - 矩阵吸收：`W_UK` 吸收进 Q，`W_UV` 吸收进 `W_O`
+    - Decoupled RoPE：额外的共享 RoPE key（d_h^R）与 latent 拼接
+    - 缓存量：`(d_c + d_h^R)` / token / 层（DeepSeek-V2：512 + 64）
+  - 线性 / 稀疏 / 混合注意力
+    - 线性注意力：核函数近似 softmax，`O(n)`；RNN 形式（RetNet、Mamba 类 SSM、Linear Attention 变体）
+    - 滑动窗口注意力（Mistral）：每层只看最近 W 个 token，层叠后感受野扩大
+    - 稀疏注意力：固定模式（Longformer、BigBird）、可学习/动态选择（NSA、MoBA）
+    - 混合架构：部分层全注意力 + 部分层线性/窗口注意力（降低 KV cache）
+  - FlashAttention
+    - 动机：注意力是 memory-bound，瓶颈在 HBM 读写 `n×n` 矩阵
+    - 分块（tiling）+ online softmax + 反向重算
+    - FA2：在序列维并行、减少非 matmul 运算、warp 间工作划分
+    - FA3：Hopper 异步（TMA、WGMMA）、ping-pong 调度、FP8
+    - 变长序列：`flash_attn_varlen`（cu_seqlens），配合 packing
+- **位置编码**
+  - 绝对位置
+    - Sinusoidal（固定）、可学习位置 embedding（BERT/GPT-2）
+    - 缺点：无法外推到训练长度之外
+  - 相对位置
+    - T5 relative bias（分桶）、ALiBi（线性偏置，每头不同斜率）
+  - RoPE
+    - 复数旋转形式，`θ_j = base^{−2j/d}`
+    - 相对位置性质证明；远程衰减
+    - 实现：`rotate_half` 写法 vs 交错（interleaved）写法，二者不等价，加载权重要匹配
+    - 只作用于 q、k；缓存旋转后的 k
+    - 部分维度 RoPE（partial rotary）、2D/3D RoPE（多模态 M-RoPE）
+  - 长度外推
+    - 外推失败原因：低频维度角度超出训练分布、注意力熵增大
+    - Position Interpolation（线性缩放位置）
+    - NTK-aware scaling（调大 base）、Dynamic NTK（按当前长度动态调整）
+    - YaRN（分频段插值 + 温度因子 `0.1·ln(s)+1`）
+    - LongRoPE（搜索每维缩放因子）
+    - ABF（Adjusted Base Frequency，直接用大 base 预训练）
+    - 训练侧：长度课程、长文档数据、Context Parallel
+- **归一化与残差**
+  - LayerNorm：减均值、除标准差、仿射参数
+  - RMSNorm：只除均方根；更快、无 bias
+  - 位置：Post-Norm / Pre-Norm / Sandwich-Norm / DeepNorm（残差缩放 α + 初始化缩放 β）
+  - QK-Norm：对 q、k 归一化，抑制 attention logits 增长
+  - 为什么大模型去掉 bias：稳定性、对效果影响小
+- **FFN 与激活函数**
+  - ReLU → GeLU → SwiGLU / GeGLU
+  - SwiGLU 中间维 `8d/3` 的由来（保持参数量）
+  - FFN 作为“键值记忆”的解释（知识存储）
+  - MoE 替换 FFN（见预训练 · MoE）
+- **Embedding、Tokenizer 与输出层**
+  - 分词算法
+    - BPE / Byte-level BPE（GPT 系、Llama 3、Qwen）
+    - WordPiece（BERT）
+    - Unigram LM（SentencePiece，T5、早期 Llama）
+    - 预分词正则（数字切分、空白处理）
+  - 词表设计
+    - 大小权衡：压缩率 vs embedding 参数 vs 低频 token 训练不足
+    - 多语言与中文扩词表；新 token 的 embedding 初始化
+    - 特殊 token：BOS/EOS/PAD、chat template 角色 token、工具调用 token
+  - 输出层
+    - tied embedding（输入输出共享）
+    - 大词表 softmax 的计算与显存（分块计算 logits、fused cross-entropy）
+    - logit soft-capping（Gemma 2）
+- **训练目标与解码基础**
+  - 因果语言模型损失：逐 token 交叉熵，teacher forcing
+  - 困惑度 PPL = `exp(平均 NLL)`；与 bits-per-byte 的换算（跨 tokenizer 比较用 BPB）
+  - 其他目标：MLM、span corruption、FIM（fill-in-the-middle，代码模型）、多 token 预测（MTP）
+  - 解码策略：greedy、beam search、temperature、top-k、top-p、min-p、重复惩罚
+- **经典模型结构对比（能讲出差异）**
+  - GPT-2/3：Pre-LN、可学习位置、GeLU
+  - Llama 1/2/3：RMSNorm、RoPE、SwiGLU、GQA（L2-70B 起）、128K 词表（L3）
+  - Qwen 系列：QKV bias（Qwen2）、GQA、大词表；Qwen3 去掉 QKV bias、加 QK-Norm，有 MoE 版本
+  - Mistral / Mixtral：滑动窗口、MoE 8×top-2
+  - DeepSeek-V2/V3：MLA + DeepSeekMoE（细粒度 + 共享专家）、MTP（V3）
+  - Gemma：多头/多查询、logit soft-capping、局部-全局交替注意力

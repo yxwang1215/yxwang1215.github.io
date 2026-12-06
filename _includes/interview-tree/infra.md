@@ -1,0 +1,94 @@
+- **硬件与性能基础**
+  - GPU 结构：SM、Tensor Core、CUDA Core、warp（32 线程）、寄存器
+  - 存储层次：寄存器 → 共享内存/L1（SRAM）→ L2 → HBM；带宽与容量差异
+  - 关键参数：A100（312 TFLOPS BF16、2.0 TB/s）、H100 SXM（989 TFLOPS BF16 稠密、3.35 TB/s）
+  - 互联：NVLink/NVSwitch（机内，数百 GB/s 量级）、InfiniBand/RoCE（机间）、PCIe
+  - Roofline 模型：算术强度、计算密集 vs 访存密集
+  - 拓扑：rail-optimized 网络、胖树、NUMA 与 GPU-NIC 亲和
+- **显存分析**
+  - 模型状态：参数、梯度、优化器状态（16 字节/参数混合精度 Adam）
+  - 激活：每层 `s·b·h·(34 + 5·a·s/h)` 字节；随 batch 与序列长度线性（注意力项二次）
+  - 临时 buffer、通信 buffer、CUDA context、碎片
+  - 降激活：激活重算（全量/选择性）、FlashAttention、序列并行、激活卸载
+  - 显存分析工具：`torch.cuda.memory_summary`、memory snapshot
+- **数据并行**
+  - DP（单进程多线程，已淘汰）vs DDP（多进程）
+  - DDP 细节：梯度分桶、反向与 all-reduce 重叠、`find_unused_parameters`、`no_sync` 与梯度累积
+  - ZeRO
+    - Stage 1/2/3 切分内容与显存公式
+    - 通信量：Stage 1/2 = 2Ψ，Stage 3 = 3Ψ
+    - ZeRO-Offload / Infinity（CPU、NVMe 卸载）
+    - ZeRO++（量化通信、层级切分）
+  - FSDP
+    - FSDP1（FlatParameter、按 module 包装）vs FSDP2（DTensor、按参数切）
+    - 分片策略：FULL_SHARD、SHARD_GRAD_OP、HYBRID_SHARD
+    - 预取（forward/backward prefetch）、混合精度配置、checkpoint 保存（分片/完整）
+  - 全局 batch 与梯度累积
+- **模型并行**
+  - 张量并行（TP）
+    - MLP 列切 + 行切；Attention 按头切
+    - 通信：每层前向 2 次 all-reduce、反向 2 次
+    - Embedding 与输出层的词表并行、并行交叉熵
+    - TP 规模上限与 NVLink 依赖
+  - 序列并行（Megatron SP）：切分 Norm/Dropout 区域，all-reduce → reduce-scatter + all-gather
+  - 上下文并行（CP）
+    - Ring Attention（K/V 环形传递、与计算重叠）
+    - 因果负载均衡（zigzag 切分）
+    - DeepSpeed Ulysses（all-to-all 切换序列/头维度）
+  - 流水线并行（PP）
+    - GPipe、1F1B、交错 1F1B（virtual stage）
+    - 气泡率 `(p−1)/(m+p−1)`
+    - Zero Bubble（拆分 B/W）、DualPipe（双向 + 通信重叠）
+    - stage 划分与负载均衡、激活显存与 micro-batch 数
+  - 专家并行（EP）
+    - all-to-all dispatch/combine；通信量估算
+    - EP 与 TP/DP 的组合；专家放置与冗余专家
+    - 通信优化：node-limited routing、DeepEP、计算通信重叠
+  - 3D/4D/5D 并行组合
+    - 进程组划分：TP 组、PP 组、DP 组、CP 组、EP 组
+    - 配置原则：TP 机内、PP 跨机、DP 最外层；示例计算
+- **混合精度与低精度训练**
+  - FP32 / TF32 / FP16 / BF16 / FP8（E4M3、E5M2）位宽与范围
+  - AMP：autocast、GradScaler（FP16 动态 loss scaling）
+  - 主权重 FP32、优化器状态精度、8-bit 优化器
+  - FP8 训练：缩放方式（per-tensor 延迟缩放、细粒度 block 缩放）、高精度累加、敏感算子保留高精度
+  - 低精度通信：梯度/参数量化传输
+- **集合通信**
+  - 原语：broadcast、reduce、all-reduce、reduce-scatter、all-gather、all-to-all、send/recv
+  - 等价关系：all-reduce = reduce-scatter + all-gather
+  - 算法：ring、tree、分层（机内 + 机间）、NVLS/SHARP（交换机内归约）
+  - 通信代价模型：α–β 模型（延迟 + 数据量/带宽）
+  - NCCL：通信器、流、环境变量（`NCCL_DEBUG`、`NCCL_IB_HCA`、`NCCL_SOCKET_IFNAME`）
+  - 计算通信重叠：异步算子、多 CUDA stream、分桶
+- **算子与 Kernel 优化**
+  - 融合 kernel：RMSNorm、RoPE、SwiGLU、交叉熵（fused/chunked CE 避免物化大词表 logits）
+  - FlashAttention 系列、变长序列打包
+  - Triton 编程模型：block 级编程、自动调优
+  - CUDA 优化要点：合并访存、共享内存 tiling、bank conflict、occupancy、warp divergence
+  - GEMM 优化：分块、Tensor Core（WMMA/WGMMA）、CUTLASS
+  - torch.compile、CUDA Graph 减少 launch 开销
+- **训练效率与排障**
+  - MFU / HFU 定义与计算
+  - profiling：PyTorch Profiler、Nsight Systems/Compute；时间线分析
+  - 常见瓶颈：通信暴露、数据加载、小 kernel、流水线气泡、负载不均、频繁同步
+  - 慢节点（straggler）检测
+  - OOM 排查：峰值出现位置、碎片、泄漏
+  - NCCL hang/timeout 排查
+- **容错与 checkpoint**
+  - 分布式 checkpoint（分片保存、重新分片加载）
+  - 异步 checkpoint（先拷到 CPU 内存）
+  - 故障类型：GPU 掉卡、ECC、网络、存储；MTBF 与 checkpoint 间隔权衡
+  - 自动重启、热备节点、弹性训练
+  - 确定性与可复现：数据顺序、随机种子、非确定性算子
+- **训练框架生态**
+  - Megatron-LM / Megatron-Core：TP/PP/CP/EP、FP8
+  - DeepSpeed：ZeRO、Offload、Pipeline
+  - PyTorch 原生：FSDP2、DTensor、TorchTitan
+  - 其他：nanotron、ColossalAI、veScale、MindSpeed（昇腾）
+  - RL 框架中的训练后端（verl 的 FSDP/Megatron 后端）
+- **系统设计题**
+  - 给定模型规模与卡数，设计并行方案并算显存
+  - 万卡训练系统：网络、调度、容错、监控
+  - 长序列训练方案
+  - MoE 训练的通信方案
+  - RL 训练系统（生成与训练资源分配）

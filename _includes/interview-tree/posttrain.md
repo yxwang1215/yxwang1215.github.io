@@ -1,0 +1,101 @@
+- **后训练全景**
+  - 流程：基座 → (Mid-training) → SFT → 偏好对齐（RM+PPO / DPO）→ 推理 RL（RLVR）→ 安全与风格对齐
+  - 各阶段解决什么：SFT 学格式与能力激活；偏好对齐学“更好”；RL 学可验证任务上的策略
+  - 代表性公开流程：InstructGPT、Llama 2/3、Tulu 3、DeepSeek-R1、Qwen3（思考/非思考融合）
+- **SFT**
+  - 数据
+    - 来源：人工标注、开源指令集、强模型蒸馏、拒绝采样（RFT）
+    - 质量控制：去重、难度分布、答案正确性校验、风格一致、多样性（任务类型、领域、语言）
+    - 数据规模与配比：通用对话、代码、数学、推理链、工具调用、安全
+    - 合成方法：Self-Instruct、Evol-Instruct、种子任务扩展
+  - 格式
+    - chat template、角色 token、system prompt
+    - 多轮对话拼接；只对 assistant 计算损失
+    - 推理模型的思考格式（`<think>` 段）、思考/非思考模式切换
+    - 工具调用格式（函数 schema、调用与返回）
+  - 训练细节
+    - loss mask（ignore_index = −100）
+    - packing 与注意力隔离；按样本还是按 token 平均损失
+    - 学习率、epoch、warmup；过拟合信号
+    - NEFTune（embedding 加噪）等技巧
+  - 常见问题：能力遗忘、幻觉增加（学了模型不知道的知识）、重复输出、模板化
+- **参数高效微调（PEFT）**
+  - LoRA：低秩分解、初始化（A 随机、B 零）、缩放 `α/r`、作用模块（q/k/v/o/FFN）
+  - LoRA 变体：QLoRA（NF4、双重量化、分页优化器）、DoRA（幅度+方向分解）、LoRA+（A/B 不同学习率）、rsLoRA
+  - 其他：Prefix/Prompt Tuning、P-Tuning v2、Adapter、IA³
+  - LoRA vs 全参：知识注入能力、遗忘、显存与速度、多 LoRA 服务
+- **奖励模型**
+  - Bradley–Terry 成对损失；多回答排序（Plackett–Luce）
+  - 结构：LM 主干 + 标量头；初始化自 SFT 模型
+  - 数据：偏好标注流程、标注一致性、对比对的构造（同一模型采样 vs 不同模型）
+  - ORM vs PRM；PRM 数据构造（人工步骤标注、Monte Carlo rollout 估计步骤价值）
+  - 生成式 RM / LLM-as-a-Judge、带推理的 RM
+  - 问题：长度偏差、过优化（Gao et al. scaling）、分布外泛化
+  - 评测：RewardBench、偏好准确率、与下游 RL 效果的相关性
+- **RLHF 与 PPO**
+  - RL 基础
+    - MDP、策略梯度定理、REINFORCE、基线减方差
+    - 价值函数、优势函数、TD 误差、GAE（λ 权衡偏差与方差）
+    - on-policy vs off-policy；重要性采样
+  - PPO
+    - clip 目标、价值损失、熵奖励
+    - KL 惩罚（逐 token 奖励中减去 `β·log(π/π_ref)`）与自适应 KL 系数
+    - 四个模型：actor、critic、reference、reward；显存与调度
+    - 训练技巧：奖励白化/归一化、优势归一化、价值裁剪、mini-batch 多 epoch
+  - LLM 中的 MDP 建模：状态 = prompt + 已生成 token，动作 = 下一个 token，奖励仅在末尾（加 KL）
+  - 失败模式：reward hacking、模式坍缩、长度膨胀、训练不稳定
+- **直接偏好优化家族**
+  - DPO：推导（闭式最优策略 → 隐式奖励 → BT 似然）、β 的含义、梯度权重
+  - 问题：off-policy、likelihood displacement、长度偏差、过拟合
+  - 变体
+    - IPO（平方损失）、cDPO（标签噪声）、RPO（加 NLL）
+    - KTO（非成对、前景理论）、ORPO（无参考模型、并入 SFT）、SimPO（长度归一化 + margin、无参考）
+    - 迭代 / 在线 DPO、Self-Rewarding、SPIN
+  - 数据：on-policy 采样偏好对、RM 打分构造 chosen/rejected、难负例
+- **RLVR 与推理模型训练**
+  - 可验证奖励：数学答案匹配（规范化、符号等价）、代码单测、格式奖励、指令约束检查
+  - 无 critic 方法：REINFORCE++、RLOO（留一基线）、ReMax、GRPO
+  - GRPO：组内归一化优势、序列级共享、k3 KL 估计、clip
+  - GRPO 改进
+    - DAPO：clip-higher、动态采样、token 级损失、超长惩罚
+    - Dr.GRPO：去掉长度归一化与 std 归一化
+    - GSPO：序列级重要性比率与 clip
+    - 其他方向：KL 项是否保留、熵正则、优势塑形
+  - DeepSeek-R1 流程：R1-Zero（纯 RL）→ 冷启动 SFT → 推理 RL → 拒绝采样 + SFT → 全场景 RL；蒸馏到小模型
+  - 训练现象：回答长度增长、“aha moment”、熵坍缩、语言混杂
+  - 数据与课程：难度筛选（按通过率）、去重、去污染、课程学习
+  - 测试时扩展：best-of-N、多数投票、PRM 引导搜索、思考长度控制（budget forcing）
+  - 争论：RL 是否扩展能力边界（pass@k 分析）
+- **蒸馏**
+  - 黑盒（序列级，教师生成数据做 SFT）vs 白盒（logits 级 KL）
+  - 前向 KL vs 反向 KL vs JSD
+  - On-policy 蒸馏（GKD、MiniLLM）：学生采样、教师逐 token 监督
+  - 推理能力蒸馏：长 CoT 数据、思考格式迁移
+  - 跨 tokenizer 蒸馏的困难（词表不对齐）
+- **Agentic RL**
+  - 多轮交互建模：工具调用、环境观测、终止条件
+  - 环境：代码沙箱、搜索引擎、浏览器、模拟用户
+  - 奖励：结果奖励、过程约束、轮级 vs 轨迹级、LLM 评判与模拟器过拟合
+  - 损失 mask：只训练模型生成的 token
+  - 长轨迹的信用分配；上下文管理（截断、摘要）
+  - 冷启动轨迹 SFT；课程与难度控制
+- **RL 系统与工程**
+  - 框架：verl（HybridFlow）、OpenRLHF（Ray）、TRL、NeMo-RL
+  - 生成引擎：vLLM/SGLang；训练引擎：FSDP/Megatron；权重同步
+  - 共置（colocate）vs 分离部署
+  - 同步 vs 异步 rollout；样本陈旧度控制；部分 rollout
+  - 训推不一致：logprob 差异、截断重要性采样修正
+  - 长尾生成：动态 batch、超长样本截断、流式训练
+- **评测与对齐质量**
+  - 通用对话：MT-Bench、AlpacaEval（长度控制版）、Arena 类人类偏好
+  - 推理：AIME、MATH-500、GPQA、LiveCodeBench
+  - 指令遵循：IFEval；工具与 Agent：BFCL、τ-bench、SWE-bench
+  - LLM-as-a-Judge 偏差：位置、长度、自我偏好
+  - 安全：拒答率与过度拒答（helpful vs harmless 权衡）
+- **调试场景（面试高频）**
+  - reward 不涨 / 很平
+  - DPO 的 chosen 概率下降
+  - 输出越来越长 / 重复
+  - RM 分数上涨但人工评价不涨
+  - 安全训练后过度拒答
+  - SFT 后通用能力下降

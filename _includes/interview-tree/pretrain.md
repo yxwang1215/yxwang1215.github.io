@@ -1,0 +1,108 @@
+- **数据工程**
+  - 数据来源
+    - 网页（Common Crawl 及其衍生：C4、RefinedWeb、FineWeb、DCLM）
+    - 代码（GitHub、Stack 系列）、数学（arXiv、数学网页、教材）
+    - 书籍、百科、论文、问答社区、多语言语料
+    - 合成数据：改写、教科书式生成、问答对、推理链
+  - 抽取与预处理
+    - HTML 正文抽取（trafilatura、resiliparse），保留代码块与公式
+    - 编码统一、Unicode 规范化、去除模板文本
+    - 语言识别（fastText LID），按语种分流
+  - 过滤
+    - 启发式规则：长度、符号/字母比例、停用词、重复行/段落/n-gram 比例（Gopher、C4、FineWeb 规则）
+    - 质量过滤：困惑度过滤（KenLM）、质量分类器（fastText、BERT 类）、LLM 打分蒸馏（FineWeb-Edu）
+    - 安全：URL 黑名单、毒性/成人内容分类器、PII 匿名化
+    - 过度过滤的风险：多样性下降、领域偏差
+  - 去重
+    - 精确去重：URL、文档哈希、行级哈希
+    - 近似去重：MinHash + LSH（Jaccard 阈值、band/row 设置）、SimHash
+    - 子串去重：后缀数组找长重复片段
+    - 去重粒度：单个 dump 内 vs 全局；去重对记忆化与泛化的影响
+  - 去污染
+    - 与评测集的 n-gram 重叠检测（如 13-gram）
+    - 污染对评测的影响；使用时间切分的新基准
+  - 数据配比
+    - 领域划分与标注（主题分类器、来源）
+    - 经验配比 + 小模型消融
+    - 自动方法：DoReMi（group DRO）、RegMix（回归拟合）、Data Mixing Laws
+    - 重复与 epoch：高质量数据重复次数的上限（约 4 epoch 以内收益接近新数据）
+    - 分阶段配比：前期多样、后期高质量（退火）
+  - Token 级处理
+    - 文档打包（packing）与文档内注意力 mask
+    - 序列长度设置与长文档切分
+    - 数据加载：流式读取、确定性顺序、可断点续训
+- **Scaling Law**
+  - Kaplan（2020）：L(N, D, C) 幂律；N ∝ C^0.73
+  - Chinchilla（2022）：N、D 等比例增长，约 20 token/参数；三种拟合方法
+  - 推理最优 vs 训练最优：为什么过训练小模型
+  - 数据受限的 scaling（重复数据的有效 token 数）
+  - 超参的 scaling：最优学习率、batch size 随规模的变化（critical batch size）
+  - 下游指标的“涌现”与平滑指标的争论
+  - 用 scaling law 做决策：小规模实验外推大模型 loss
+- **训练配方**
+  - 优化器
+    - AdamW：β1=0.9、β2=0.95（大模型常用）、ε、权重衰减 0.1
+    - Adam 显存：m、v 各 4 字节/参数
+    - 其他：Adafactor（省显存）、Lion、Sophia、Muon（矩阵正交化更新）、Shampoo/SOAP
+  - 学习率调度
+    - warmup（线性）
+    - cosine 衰减到峰值的 10%
+    - WSD（warmup-stable-decay）与衰减阶段的数据退火
+    - 常数学习率 + 检查点平均
+  - Batch size
+    - 按 token 计（如 4M token/batch），训练中逐步增大（batch ramp-up）
+    - 与学习率的关系（线性/平方根缩放规则的局限）
+  - 初始化
+    - 小方差正态初始化、残差分支输出层缩放 `1/√(2L)`
+    - μP：按宽度缩放初始化和学习率，超参迁移
+  - 正则
+    - 权重衰减、dropout（大模型预训练通常不用）
+- **训练稳定性**
+  - 现象：loss spike、发散、梯度范数暴涨、attention logits 增长、熵坍缩
+  - 原因：学习率过高、数值精度、坏数据、Adam ε/β2 设置、输出层 logits 漂移
+  - 手段
+    - 梯度裁剪、warmup、降学习率
+    - QK-Norm、z-loss、logit soft-capping
+    - 去 bias、embedding 缩放/LayerNorm
+    - BF16 + 关键算子 FP32
+    - 回滚 checkpoint + 跳过数据批次
+  - 监控：loss、grad norm、update/param 比、各层激活统计、attention 熵
+- **MoE**
+  - 结构
+    - router（线性层 + softmax/sigmoid）、top-k 选择、门控加权
+    - 粗粒度（Switch top-1、Mixtral top-2）vs 细粒度（DeepSeekMoE：更多更小的专家）
+    - 共享专家；MoE 层放置位置（每层/隔层）；首层稠密
+  - 负载均衡
+    - 辅助损失（`α·E·Σ f_i·P_i`）、序列级辅助损失
+    - 无辅助损失偏置更新（DeepSeek-V3）
+    - 容量因子、token dropping、router z-loss、噪声 top-k
+    - Expert choice 路由
+  - 训练问题
+    - 路由坍缩、专家同质化、训练不稳定
+    - 专家并行通信（all-to-all）、负载不均导致的等待
+    - 微调 MoE：容易过拟合、路由漂移
+  - 推理问题：总参数显存大、小 batch 利用率低、专家卸载与预取
+  - 稀疏上采样（upcycling）：用稠密模型初始化 MoE
+- **长上下文**
+  - 位置编码扩展（PI、NTK、YaRN、ABF）——详见架构基础
+  - 长上下文继续训练：长文档数据比例、逐级加长、混合短数据保持能力
+  - 合成长数据：拼接相关文档、构造需要远距离依赖的任务
+  - 系统：Context Parallel、Ring Attention、激活重算
+  - 评测：NIAH、RULER、LongBench、InfiniteBench；“有效上下文长度”
+- **继续预训练与中期训练**
+  - 领域继续预训练：数据回放比例、学习率重 warmup、灾难性遗忘
+  - 词表扩充后的继续训练
+  - Mid-training：推理链、代码、数学、指令格式数据；与 SFT 的边界
+  - 退火阶段：用于评估数据源价值、提升最终指标
+- **多 token 预测与其他目标**
+  - MTP（DeepSeek-V3）：额外模块预测后续 token，增加训练信号，可用于投机解码
+  - FIM（代码）、UL2 混合去噪目标
+- **评测与分析**
+  - 验证损失（分域）、BPB
+  - 下游基准：知识（MMLU、C-Eval）、推理（GSM8K、MATH、BBH）、代码（HumanEval、MBPP、LiveCodeBench）、长上下文
+  - 小模型评测技巧：cloze 形式、似然打分、减少评测噪声
+  - checkpoint 选择与平均（EMA/SWA）
+- **工程与成本估算**
+  - 训练 FLOPs `6ND`、GPU·时估算、MFU 假设
+  - 数据处理成本（CPU 集群、存储）
+  - 实验管理：消融设计、随机种子方差、小模型代理实验的外推风险

@@ -1,0 +1,195 @@
+id: foundations
+title: 架构基础
+en: Foundations
+icon: "◆"
+tree: true
+summary: 所有方向都会问的 Transformer 结构细节。面试官通常从这里开场，再顺着你的方向往下挖。
+focus:
+  - 能手推 attention 的计算量与显存，能说清 MHA → MQA → GQA → MLA 每一步在省什么。
+  - RoPE 的旋转形式、相对位置性质、长度外推的几种做法要能讲到公式层面。
+  - Pre-Norm / RMSNorm / SwiGLU 这类“现代配方”要能说出动机，而不只是名字。
+topics:
+  - id: attention
+    title: 注意力机制与变体
+    points:
+      - "`Attention(Q,K,V) = softmax(QKᵀ/√d_k + mask) V`。除以 √d_k 是为了让点积方差保持在 1 附近，避免 softmax 饱和、梯度消失。"
+      - "MHA：每个头独立的 Q/K/V。MQA：所有头共享一组 K/V。GQA：分 g 组共享，介于两者之间。三者 Q 头数不变，只减 KV 头数 → KV cache 按 n_kv_heads / n_heads 缩小。"
+      - "MLA（DeepSeek-V2/V3）：把 K/V 压到一个低秩 latent `c_KV`（如 512 维）只缓存它；推理时把上投影矩阵吸收进 Q 和输出投影。RoPE 与低秩吸收冲突，所以单独拆出一小段带 RoPE 的 decoupled key（如 64 维）。"
+      - "复杂度：自注意力计算 `O(n²·d)`，显存（不用 FlashAttention 时）存 `n×n` 分数矩阵。FlashAttention 通过分块 + online softmax 把显存降到 `O(n)`，计算量不变但 IO 大幅减少。"
+      - "因果 mask 让 decoder-only 能并行训练（teacher forcing），也让推理可以缓存历史 K/V。"
+    questions:
+      - q: 为什么要除以 √d_k？不除会怎样？
+        level: 基础
+        a: |
+          假设 q、k 每维独立、均值 0、方差 1，则点积 `q·k` 的方差是 d_k。d_k 大时 logits 绝对值很大，softmax 接近 one-hot，梯度接近 0，训练困难。除以 √d_k 把方差拉回 1。
+          追问时可以补充：有些模型用 QK-Norm（对 q、k 做 LayerNorm/RMSNorm）进一步控制 logits 尺度，提升大模型训练稳定性。
+      - q: MHA、MQA、GQA、MLA 的区别？各自省了什么、代价是什么？
+        level: 基础
+        a: |
+          - **MHA**：h 个头各有 K/V，KV cache 每 token 每层 `2·h·d_head`。
+          - **MQA**：所有头共享 1 组 K/V，cache 缩小 h 倍，但表达力下降，训练可能不稳。
+          - **GQA**：h 个 Q 头分成 g 组，每组共享 K/V，cache 缩小 h/g 倍，质量接近 MHA。Llama 2-70B、Llama 3 全系、Qwen 系列都用 GQA。
+          - **MLA**：缓存低秩 latent（DeepSeek-V2 中 512 维 + 64 维 RoPE key），每 token 每层只存约 576 个数，比同规模 MHA 小一个数量级；矩阵吸收后推理时不需要显式还原 K/V。代价是实现复杂、和 RoPE 需要解耦处理。
+          核心点：这些变体都在**降低 decode 阶段的显存带宽**（KV cache 读取），因为 decode 是 memory-bound。
+      - q: 推导一下 MLA 的“矩阵吸收”是怎么做的？
+        level: 深挖
+        a: |
+          设 `c = W_DKV · h`（低秩 latent），`k_i = W_UK^i · c`，`v_i = W_UV^i · c`。
+          第 i 头的注意力分数 `q_iᵀ k_i = q_iᵀ W_UK^i c = (W_UK^iᵀ q_i)ᵀ c`。所以把 `W_UK^i` 吸收到 Q 侧，直接用 latent c 做点积。
+          输出 `Σ softmax · v_i = W_UV^i Σ softmax · c`，`W_UV^i` 可以与输出投影 `W_O` 合并。
+          问题：RoPE 在 q、k 之间插入了位置相关的旋转矩阵 `R_m`，`q_iᵀ R_{m-n} W_UK c` 无法把 `W_UK` 提前合并。所以 MLA 额外引入一小段共享的、带 RoPE 的 key（decoupled RoPE），和 latent 拼接。
+      - q: FlashAttention 为什么快？它减少计算量了吗？
+        level: 进阶
+        a: |
+          没有减少 FLOPs（反而因为反向重算略增），快在**减少 HBM 读写**。标准实现要把 `n×n` 的 S、P 矩阵写回 HBM 再读出；FlashAttention 把 Q/K/V 分块搬进 SRAM，用 online softmax（维护行最大值 m 和归一化因子 l）逐块累加输出，从不物化完整注意力矩阵。
+          - 显存从 `O(n²)` 降到 `O(n)`。
+          - 反向时不存 P，用保存的 m、l 重算，计算换 IO。
+          - FA2：调整并行维度（按序列维并行）、减少非矩阵乘运算；FA3：利用 Hopper 的 WGMMA/TMA 异步、FP8。
+      - q: 为什么现在几乎都是 decoder-only？
+        level: 基础
+        a: |
+          常见答案（可以组合着说）：
+          1. 训练目标统一：next-token prediction 对所有 token 都有监督信号，数据利用率高，scaling 表现好。
+          2. 推理友好：因果结构天然支持 KV cache，生成时增量计算。
+          3. 零样本 / in-context learning 表现好，指令、对话、代码都能统一成续写。
+          4. 工程生态：训练、推理框架都围绕它优化。
+          可以补充：Encoder 的双向注意力有“低秩瓶颈”的说法（双向 attention 矩阵容易低秩），因果 mask 下的下三角矩阵满秩，表达力更强——这是一种观点而非定论。
+    resources:
+      - title: Attention Is All You Need
+        url: https://arxiv.org/abs/1706.03762
+        type: 论文
+      - title: GQA（Ainslie et al.）
+        url: https://arxiv.org/abs/2305.13245
+        type: 论文
+      - title: MQA（Shazeer, One Write-Head is All You Need）
+        url: https://arxiv.org/abs/1911.02150
+        type: 论文
+      - title: DeepSeek-V2（MLA 出处）
+        url: https://arxiv.org/abs/2405.04434
+        type: 论文
+      - title: FlashAttention / FlashAttention-2 / FlashAttention-3
+        url: https://arxiv.org/abs/2205.14135
+        note: 另见 2307.08691、2407.08608
+        type: 论文
+      - title: The Illustrated Transformer（Jay Alammar）
+        url: https://jalammar.github.io/illustrated-transformer/
+        type: 博客
+      - title: The Annotated Transformer（Harvard NLP）
+        url: https://nlp.seas.harvard.edu/annotated-transformer/
+        type: 代码讲解
+
+  - id: position
+    title: 位置编码与长度外推
+    points:
+      - "RoPE：把 q、k 每两维看成复数，乘以 `e^{i·m·θ_j}`，`θ_j = base^{-2j/d}`。旋转后 `⟨R_m q, R_n k⟩` 只依赖 `m−n`，即用绝对位置的操作得到相对位置的效果。"
+      - "高频维度（j 小）转得快，编码局部位置；低频维度转得慢，编码长程位置。外推失败的主因是低频维度在训练长度内没转满一圈，见到了没见过的角度。"
+      - "外推方法：位置插值 PI（把位置压缩 L/L' 倍）、NTK-aware（增大 base，高频几乎不变、低频插值）、YaRN（按频率分段处理 + attention 温度修正）。ALiBi 用随距离线性衰减的偏置，天然有一定外推能力。"
+      - "实践中长上下文 = 改 base / YaRN + 在长序列数据上继续训练（几十亿 token 量级），而不是纯 training-free。"
+    questions:
+      - q: 推导 RoPE 为什么能表达相对位置。
+        level: 进阶
+        a: |
+          二维情形：把 `(q_0, q_1)` 看成复数 `q`，位置 m 处乘以 `e^{imθ}`。
+          内积 `Re[(q e^{imθ}) · conj(k e^{inθ})] = Re[q · conj(k) · e^{i(m−n)θ}]`，只依赖相对距离 `m−n`。高维时按维度两两分组，每组用不同频率 `θ_j = base^{−2j/d}`。
+          性质：（1）相对位置；（2）不增加参数；（3）有远程衰减趋势（多频率叠加后的上界随距离下降）；（4）作用在 q、k 上，不改变 v，兼容 KV cache（缓存旋转后的 k）。
+      - q: 想把一个 4K 训练的模型扩到 32K/128K，有哪些办法？
+        level: 进阶
+        a: |
+          1. **位置插值（PI）**：位置索引乘以 `L_train / L_target`，所有频率均匀压缩。简单，但高频信息被挤压，短文本性能下降，需要少量微调。
+          2. **NTK-aware 缩放**：增大 RoPE base（如 10000 → 500000），等价于高频几乎不插值、低频插值，短文本损失小。很多模型（Llama 3 base=500000）直接用大 base 训练。
+          3. **YaRN**：按波长分段——波长远小于训练长度的维度不动，远大于的维度做插值，中间线性过渡；并给 attention logits 乘一个温度系数补偿熵变化。少量数据微调即可。
+          4. **长序列继续训练**：配合上面的方法，用长文档数据（注意数据配比，不能只喂长数据）做 continued pretraining，逐步加长（如 8K→32K→128K）。
+          5. 系统侧需要 Context Parallel / Ring Attention 才能训得动。
+          评测：不仅看 Needle-in-a-Haystack，也要看 RULER、LongBench 等更难的任务。
+      - q: ALiBi 和 RoPE 的区别？
+        level: 基础
+        a: |
+          ALiBi 不给 embedding 加位置信息，而是在 attention logits 上加 `−m·|i−j|` 的线性偏置，每个头斜率 m 不同。训练短、测试长时外推较好，但长程信息衰减得厉害，大模型主流仍是 RoPE。RoPE 是乘性的旋转，作用于 q/k；ALiBi 是加性的偏置，作用于分数。
+    resources:
+      - title: RoFormer（RoPE 原论文）
+        url: https://arxiv.org/abs/2104.09864
+        type: 论文
+      - title: Position Interpolation（Chen et al.）
+        url: https://arxiv.org/abs/2306.15595
+        type: 论文
+      - title: YaRN
+        url: https://arxiv.org/abs/2309.00071
+        type: 论文
+      - title: ALiBi（Train Short, Test Long）
+        url: https://arxiv.org/abs/2108.12409
+        type: 论文
+      - title: 科学空间（苏剑林博客，RoPE 系列原作者解读）
+        url: https://spaces.ac.cn/archives/8265
+        note: 站点可能拒绝部分地区或爬虫访问，浏览器中正常打开
+        type: 博客
+
+  - id: blocks
+    title: 归一化、激活与 FFN
+    points:
+      - "Post-Norm（原始 Transformer）：`x = LN(x + F(x))`，深层梯度不稳，需要 warmup。Pre-Norm：`x = x + F(LN(x))`，残差主干是恒等路径，深层更稳，是当前主流；缺点是有效深度可能被削弱。"
+      - "RMSNorm：只除以均方根、不减均值、没有 bias，`y = x / sqrt(mean(x²)+ε) · g`。计算更省，效果相当。"
+      - "SwiGLU：`FFN(x) = W_2 (SiLU(W_1 x) ⊙ W_3 x)`。三个矩阵，为保持参数量把中间维度设为约 `8/3·d`（再按 128 等倍数取整）。"
+      - "参数量估算：每层 attention `4d²`（MHA），FFN `3·d·d_ff`（SwiGLU）；总参数约 `12·L·d²`（经典 4d FFN）+ 词表 `V·d`。"
+    questions:
+      - q: Pre-Norm 和 Post-Norm 有什么区别？为什么现在多用 Pre-Norm？
+        level: 基础
+        a: |
+          Post-Norm 把 LN 放在残差相加之后，每层输出都被归一化，梯度要穿过 L 个 LN，深层容易梯度爆炸/消失，对 warmup、学习率敏感。
+          Pre-Norm 把 LN 放在子层输入，残差路径是纯恒等映射，梯度可以直接回传，训练稳定、可以用更大学习率。
+          代价：Pre-Norm 下深层的增量相对主干越来越小，“有效深度”下降，同层数下最终效果可能略弱于调好的 Post-Norm。一些工作用 DeepNorm、Sandwich-Norm、最后加一个 final norm 等方式折中。
+      - q: RMSNorm 为什么能替代 LayerNorm？
+        level: 基础
+        a: |
+          实验发现 LayerNorm 的收益主要来自**缩放不变性**（re-scaling），而不是减均值（re-centering）。RMSNorm 去掉均值计算和 bias，少一次归约，计算快 7%–64%（原论文数据，依实现而定），效果基本不降。大模型训练中省下的 kernel 时间和数值上的简洁都有价值。
+      - q: 估算一个 7B 模型的参数分布，FFN 占多少？
+        level: 进阶
+        a: |
+          以 Llama 2-7B 为例：d=4096，L=32，FFN 中间维 11008（SwiGLU），词表 32000，MHA。
+          - Attention：`4·d² = 67M`/层
+          - FFN：`3·d·d_ff = 3×4096×11008 ≈ 135M`/层
+          - 每层约 202M，×32 ≈ 6.5B；embedding + lm_head 各 `V·d ≈ 131M`。
+          FFN 约占 2/3。这也是 MoE 选择把 FFN 换成专家的原因：大部分参数和计算在 FFN。
+    resources:
+      - title: RMSNorm
+        url: https://arxiv.org/abs/1910.07467
+        type: 论文
+      - title: GLU Variants Improve Transformer（SwiGLU）
+        url: https://arxiv.org/abs/2002.05202
+        type: 论文
+      - title: The Llama 3 Herd of Models（现代配方全集）
+        url: https://arxiv.org/abs/2407.21783
+        type: 论文
+
+  - id: tokenizer
+    title: Tokenizer 与输出层
+    points:
+      - "BPE：从字节/字符开始，反复合并语料中最高频的相邻对，直到达到词表大小。Byte-level BPE（GPT-2 起）从 256 个字节起步，不会有 OOV。"
+      - "WordPiece 按合并后似然增益选对；Unigram（SentencePiece）从大词表开始按似然剪枝。"
+      - "词表大小权衡：大词表 → 序列更短、推理更快、多语言压缩率好，但 embedding/softmax 参数和计算更大、低频 token 训练不充分。Llama 3 用 128K、Qwen 系列约 151K。"
+      - "tied embedding：输入 embedding 和 lm_head 共享权重，小模型常用以节省参数。"
+    questions:
+      - q: 手写/讲解 BPE 的训练过程。
+        level: 基础
+        a: |
+          1. 预分词（按空格、正则切成词），每个词拆成字节序列，统计词频。
+          2. 统计所有相邻符号对的频次（按词频加权）。
+          3. 选频次最高的对合并成新符号，加入词表，记录合并规则。
+          4. 重复 2–3 直到词表达到目标大小。
+          编码时按合并规则的优先级顺序依次合并。可以参考 karpathy/minbpe 的实现，面试中手写简化版是常见题。
+      - q: 中文场景下 tokenizer 有什么需要注意的？
+        level: 进阶
+        a: |
+          - 压缩率：英文为主的词表会把一个汉字拆成 2–3 个字节 token，序列变长、成本变高。中文模型通常扩充中文 token，或在大规模多语言语料上训练词表。
+          - 扩词表后新 embedding 需要初始化（如取子 token 平均）并继续预训练。
+          - 数字、代码空格的切分会影响算术和代码能力：很多模型把数字按单个数字切分。
+          - 评估指标：每字符 token 数（fertility）、不同语种压缩率。
+    resources:
+      - title: Neural Machine Translation of Rare Words with Subword Units（BPE）
+        url: https://arxiv.org/abs/1508.07909
+        type: 论文
+      - title: karpathy/minbpe
+        url: https://github.com/karpathy/minbpe
+        type: 代码
+      - title: Let's build GPT（Karpathy 视频）
+        url: https://www.youtube.com/watch?v=kCc8FmEb1nY
+        type: 视频
