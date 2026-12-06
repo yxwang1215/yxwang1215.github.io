@@ -1,0 +1,80 @@
+---
+permalink: /play/gpu-queue/
+title: "Queue Runner"
+excerpt: "A two-minute game about keeping a GPU cluster busy before the paper deadline."
+description: "Queue Runner: schedule jobs onto two 8-GPU nodes, rescue OOMs and idle jobs, and see what the reviewers say."
+author_profile: false
+wide: true
+page_class: "lab-page queue-page"
+extra_css:
+  - /assets/css/lab.css?v=20261206-lab-v1
+extra_js:
+  - /assets/js/gpu-queue.js?v=20261206-lab-v1
+---
+
+<header class="lab-hero lab-hero--compact">
+  <p class="lab-hero__eyebrow">Lab · Game</p>
+  <h1>Queue Runner</h1>
+  <p class="lab-hero__lead">The deadline is in two and a half minutes. You have two nodes with eight GPUs each and a queue that keeps growing.</p>
+</header>
+
+<div class="qr" data-queue-game>
+  <div class="qr-hud" role="status" aria-label="Game status">
+    <div class="qr-hud__item qr-hud__time"><span>DDL</span><strong data-hud="time">2:30</strong></div>
+    <div class="qr-hud__item"><span>Score</span><strong data-hud="score">0</strong></div>
+    <div class="qr-hud__item"><span>Combo</span><strong data-hud="combo">×1.0</strong></div>
+    <div class="qr-hud__item qr-hud__hearts"><span>Lives</span><strong data-hud="hearts">♥♥♥</strong></div>
+    <div class="qr-hud__item qr-hud__util"><span>Cluster util <b data-hud="util">0%</b></span><div class="qr-util"><i data-hud="utilbar"></i></div></div>
+    <button type="button" class="qr-btn qr-btn--ghost" data-action="pause" data-pause>暂停</button>
+  </div>
+
+  <div class="qr-board">
+    <section class="qr-queue-wrap" aria-label="Queue">
+      <h2>Queue <small>1–7 选择</small></h2>
+      <div class="qr-queue" data-queue></div>
+    </section>
+    <section class="qr-cluster-wrap" aria-label="Cluster">
+      <h2>Cluster <small>Q / W 放到 node-1 / node-2，空格修最急的事故</small></h2>
+      <div class="qr-cluster" data-cluster></div>
+      <div class="qr-flash" data-flash hidden></div>
+      <ul class="qr-feed" data-feed aria-live="polite"></ul>
+    </section>
+  </div>
+
+  <div class="qr-screen" data-screen="start">
+    <div class="qr-card">
+      <p class="lab-hero__eyebrow">How to play</p>
+      <h2>Keep the GPUs busy</h2>
+      <ol class="qr-rules">
+        <li><b>Schedule.</b> Pick a job from the queue, then click a node. A job needs that many <em>contiguous</em> free GPUs on one node.</li>
+        <li><b>Rescue.</b> Running jobs break. Click them before the fuse runs out:
+          <span class="qr-tag is-util">util 3%</span> gets reaped (−♥),
+          <span class="qr-tag is-oom">CUDA OOM</span> crashes back to the queue,
+          <span class="qr-tag is-nan">loss = NaN</span> costs a life if it finishes unnoticed.</li>
+        <li><b>Prioritize.</b> <span class="qr-tag is-p0">P0</span> jobs must start within 9 seconds. If no node has room, a P0 preempts P1 jobs, which resume from their checkpoint.</li>
+        <li><b>Score.</b> Finished GPU-seconds, doubled for P0, multiplied by your combo. A full cluster earns a trickle bonus. The queue holds seven jobs; overflow misses the deadline.</li>
+      </ol>
+      <p class="qr-best">Best score on this device: <b data-best>—</b></p>
+      <button type="button" class="qr-btn" data-action="start">Start · 开始排队</button>
+    </div>
+  </div>
+
+  <div class="qr-screen" data-screen="end" hidden>
+    <div class="qr-card qr-card--end">
+      <p class="lab-hero__eyebrow" data-end="why">DDL 到了。</p>
+      <h2 class="qr-verdict" data-end="verdict">—</h2>
+      <p class="qr-review" data-end="note"></p>
+      <p class="qr-final">Score <b data-end="score">0</b> · Best <b data-best>—</b></p>
+      <dl class="qr-endstats" data-end="stats"></dl>
+      <div class="qr-actions">
+        <button type="button" class="qr-btn" data-action="again">再投一次</button>
+        <button type="button" class="qr-btn qr-btn--ghost" data-action="share">复制成绩</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="lab-notes">
+  <p>Everything runs in your browser; the best score is kept only on this device. The jobs, cluster, and reviewers are fictional.</p>
+  <p class="lab-notes__back"><a href="{{ '/playground/' | relative_url }}">← Token Pruning Playground</a> · <a href="{{ '/now/' | relative_url }}">Now →</a></p>
+</section>

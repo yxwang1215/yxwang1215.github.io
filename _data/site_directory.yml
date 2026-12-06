@@ -96,6 +96,26 @@ directories:
         description: "3 题测出你的 Dog Energy"
         url: "/dog/#quiz"
 
+  - id: lab
+    title: "Lab · 好玩的东西"
+    url: "/playground/"
+    action: "进入 Playground"
+    description: "可以上手玩的研究演示、小游戏，以及藏在全站的终端。"
+    keywords: "lab playground game 游戏 小游戏 token pruning 剪枝 kv cache gpu 排队 queue terminal 终端 彩蛋 now 近况 柴犬"
+    items:
+      - title: "Token Pruning Playground"
+        description: "拖动保留率，看视觉 token 怎么被剪、KV cache 省多少"
+        url: "/playground/"
+      - title: "Queue Runner · GPU 排队小游戏"
+        description: "在截稿前把集群跑满：调度、抢占和低利用率回收"
+        url: "/play/gpu-queue/"
+      - title: "Now · 最近在做什么"
+        description: "这一季的研究、写作和小玩意"
+        url: "/now/"
+      - title: "终端彩蛋"
+        description: "任意页面按 ` 打开，输入 help"
+        url: "/#terminal"
+
   - id: overleaf
     title: "Overleaf"
     url: "https://overleaf.yxwang1215.top/"

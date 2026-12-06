@@ -1,0 +1,122 @@
+---
+permalink: /playground/
+title: "Token Pruning Playground"
+excerpt: "Drop visual tokens from an image and see what a multimodal model keeps, and how much KV cache that saves."
+description: "An interactive demo of visual token pruning for multimodal LLMs: saliency, diversity, query-aware and pooling selectors, with KV-cache estimates."
+author_profile: false
+wide: true
+page_class: "lab-page playground-page"
+extra_css:
+  - /assets/css/lab.css?v=20261206-lab-v1
+extra_js:
+  - /assets/js/playground.js?v=20261206-lab-v1
+---
+
+<header class="lab-hero">
+  <p class="lab-hero__eyebrow">Lab · Interactive demo</p>
+  <h1>Token Pruning Playground</h1>
+  <p class="lab-hero__lead">
+    A vision encoder cuts an image into patches, and every patch becomes a token the language model must attend to and cache.
+    Most of them are sky, wall, or blank paper. Pick a selector, drag the budget, and see which tokens survive.
+  </p>
+</header>
+
+<div class="pg" data-playground>
+  <section class="pg-stage" aria-label="Image and kept tokens">
+    <div class="pg-tabs" role="tablist" aria-label="Scene">
+      <button type="button" role="tab" data-scene="doc" aria-selected="true">Document</button>
+      <button type="button" role="tab" data-scene="street" aria-selected="false">Street</button>
+      <button type="button" role="tab" data-scene="shiba" aria-selected="false">Shiba</button>
+      <label class="pg-upload">
+        <input type="file" accept="image/*" data-upload hidden>
+        <span>Your image…</span>
+      </label>
+    </div>
+    <div class="pg-canvas-wrap">
+      <canvas width="672" height="672" data-canvas aria-label="Image with kept and dropped visual tokens"></canvas>
+      <div class="pg-tip" data-tip hidden></div>
+    </div>
+    <div class="pg-view" role="radiogroup" aria-label="View">
+      <label><input type="radio" name="pg-view" value="overlay" checked> Overlay</label>
+      <label><input type="radio" name="pg-view" value="seen"> What the LLM sees</label>
+      <label><input type="radio" name="pg-view" value="heat"> Score heatmap</label>
+    </div>
+    <p class="pg-note" data-query-note hidden>Query-aware mode: click the image to say what the question is about. Click again to add a second region; double-click to clear.</p>
+  </section>
+
+  <section class="pg-panel" aria-label="Controls and numbers">
+    <div class="pg-field">
+      <span class="pg-label">Selector</span>
+      <div class="pg-methods" role="radiogroup" aria-label="Selector">
+        <label><input type="radio" name="pg-method" value="saliency" checked><span><b>Attention proxy</b><small>keep high-contrast, distinctive patches</small></span></label>
+        <label><input type="radio" name="pg-method" value="diversity"><span><b>Diversity</b><small>greedy farthest-point coverage</small></span></label>
+        <label><input type="radio" name="pg-method" value="query"><span><b>Query-aware</b><small>keep what the question points at</small></span></label>
+        <label><input type="radio" name="pg-method" value="pool"><span><b>Uniform pooling</b><small>keep an even grid</small></span></label>
+        <label><input type="radio" name="pg-method" value="random"><span><b>Random</b><small>the baseline everyone forgets</small></span></label>
+      </div>
+    </div>
+
+    <div class="pg-field">
+      <label class="pg-label" for="pg-keep">Keep <output data-keep-out>25%</output></label>
+      <div class="pg-slider-row">
+        <input id="pg-keep" type="range" min="2" max="100" step="1" value="25" data-keep>
+        <button type="button" class="pg-btn" data-play aria-label="Animate the budget from 100% down to 5%">▶ Sweep</button>
+      </div>
+    </div>
+
+    <div class="pg-field pg-field--split">
+      <label>
+        <span class="pg-label">Grid</span>
+        <select data-grid>
+          <option value="12">12 × 12 = 144 tokens</option>
+          <option value="24" selected>24 × 24 = 576 tokens</option>
+          <option value="32">32 × 32 = 1024 tokens</option>
+        </select>
+      </label>
+      <label>
+        <span class="pg-label">Images / frames</span>
+        <select data-frames>
+          <option value="1" selected>1 image</option>
+          <option value="8">8 frames</option>
+          <option value="32">32 frames</option>
+          <option value="128">128 frames</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="pg-field">
+      <label>
+        <span class="pg-label">Language model</span>
+        <select data-model>
+          <option value="4b">~4B, 36 layers × 8 KV heads × 128</option>
+          <option value="7b" selected>~7B, 28 layers × 4 KV heads × 128</option>
+          <option value="mha">~7B without GQA, 32 layers × 32 heads × 128</option>
+        </select>
+      </label>
+    </div>
+
+    <dl class="pg-stats" aria-live="polite">
+      <div><dt>Visual tokens</dt><dd data-stat="tokens">—</dd></div>
+      <div><dt>Visual KV cache</dt><dd data-stat="kv">—</dd></div>
+      <div><dt>Attention pairs in prefill</dt><dd data-stat="pairs">—</dd></div>
+      <div><dt>Edge energy kept</dt><dd data-stat="energy">—</dd></div>
+    </dl>
+    <div class="pg-bar" aria-hidden="true"><i data-bar></i></div>
+    <p class="pg-fine">
+      KV cache = 2 (K and V) × layers × KV heads × head dim × 2 bytes (bf16) per token. Attention pairs count the causal prefill
+      over visual tokens plus a 64-token prompt. “Edge energy kept” is the share of image gradient energy in the kept patches;
+      it is a rough proxy for detail, not accuracy. Selectors here use pixel features so the page runs without a model.
+    </p>
+  </section>
+</div>
+
+<section class="lab-notes">
+  <h2>What to try</h2>
+  <ul>
+    <li><b>Document at 10%.</b> The attention proxy keeps text and chart edges; uniform pooling keeps blank margins and drops half the words.</li>
+    <li><b>Street with Query-aware.</b> Click the sign. Ask a different question by clicking the car. The kept set moves with the question, which is why query-agnostic selectors struggle on fine-grained questions.</li>
+    <li><b>Diversity vs. attention proxy.</b> Diversity spends a few tokens on sky and road so nothing is entirely missing; the attention proxy piles them onto edges. Neither is right for every question.</li>
+    <li><b>128 frames.</b> At 576 tokens per frame the visual cache alone runs into gigabytes. That is the real motivation for pruning video.</li>
+  </ul>
+  <p class="lab-notes__back"><a href="{{ '/now/' | relative_url }}">← Now</a> · <a href="{{ '/play/gpu-queue/' | relative_url }}">Queue Runner →</a></p>
+</section>

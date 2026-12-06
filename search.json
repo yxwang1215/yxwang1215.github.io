@@ -1,0 +1,36 @@
+---
+layout: null
+permalink: /search.json
+sitemap: false
+---
+[
+{%- assign first = true -%}
+{%- for page in site.pages -%}
+  {%- if page.title and page.url != '/search.json' and page.url != '/404.html' and page.sitemap != false -%}
+    {%- unless page.url contains '.xml' or page.url contains '.json' or page.url contains '/assets/' -%}
+      {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+      {"title": {{ page.title | jsonify }}, "url": {{ page.url | relative_url | jsonify }}, "kind": "page",
+       "text": {{ page.excerpt | append: ' ' | append: page.description | strip_html | strip_newlines | truncate: 240 | jsonify }}}
+    {%- endunless -%}
+  {%- endif -%}
+{%- endfor -%}
+{%- for post in site.diary -%}
+  {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+  {"title": {{ post.title | jsonify }}, "url": {{ post.url | relative_url | jsonify }}, "kind": "journal",
+   "date": {{ post.date | date: "%Y-%m-%d" | jsonify }},
+   {%- assign post_tags = post.tags | join: ' ' -%}
+   "text": {{ post.subtitle | append: ' ' | append: post.excerpt | append: ' ' | append: post_tags | strip_html | strip_newlines | truncate: 320 | jsonify }}}
+{%- endfor -%}
+{%- for dir in site.data.site_directory.directories -%}
+  {%- for item in dir.items -%}
+    {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+    {"title": {{ item.title | jsonify }}, "url": {{ item.url | jsonify }}, "kind": "section",
+     "text": {{ item.description | append: ' ' | append: dir.title | append: ' ' | append: dir.keywords | jsonify }}}
+  {%- endfor -%}
+{%- endfor -%}
+{%- for item in site.data.memories.items -%}
+  {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+  {"title": {{ item.name | append: ' · ' | append: item.role | jsonify }}, "url": {{ '/memories/' | append: item.id | append: '/' | jsonify }}, "kind": "page",
+   "text": {{ item.summary | append: ' ' | append: item.short_name | append: ' ' | append: item.location | append: ' memories 经历' | strip_html | truncate: 240 | jsonify }}}
+{%- endfor -%}
+]
