@@ -1,0 +1,15 @@
+{%- assign n = include.n -%}
+<div class="iv-notes">
+  {%- if n.figures -%}
+  <div class="iv-figs{% if n.figures.size > 1 %} iv-figs--multi{% endif %}">
+    {%- for f in n.figures -%}
+    {%- capture src -%}/images/interview/{{ f.src }}.svg{%- endcapture -%}
+    <figure class="iv-fig">
+      <a href="{{ src | relative_url }}" target="_blank" rel="noopener" title="在新标签页查看大图"><img src="{{ src | relative_url }}" alt="{{ f.caption | escape }}" loading="lazy" decoding="async"></a>
+      <figcaption>{{ f.caption }}</figcaption>
+    </figure>
+    {%- endfor -%}
+  </div>
+  {%- endif -%}
+  {%- if n.notes -%}<div class="iv-notes__body">{{ n.notes | markdownify }}</div>{%- endif -%}
+</div>

@@ -7,9 +7,9 @@ author_profile: false
 wide: true
 page_class: "interview-page"
 extra_css:
-  - /assets/css/interview.css?v=20261206-iv-v2
+  - /assets/css/interview.css?v=20261206-iv-v3
 extra_js:
-  - /assets/js/interview.js?v=20261206-iv-v2
+  - /assets/js/interview.js?v=20261206-iv-v3
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign total_q = 0 -%}
@@ -26,11 +26,16 @@ extra_js:
     <span><b>{{ meta.order.size }}</b> 个方向</span>
     <span><b>{{ total_q }}</b> 道题附答案</span>
     <span><b data-iv-done-total>0</b> 道已掌握</span>
+    <span><b data-iv-due>0</b> 道今天该复习</span>
   </div>
   <div class="iv-hero__actions">
     <a class="iv-btn iv-btn--primary" href="{{ '/interview/oj/' | relative_url }}">去 OJ 刷手撕题（{{ site.data.interview.oj.size }} 道，浏览器内判题）→</a>
     <button type="button" class="iv-btn" data-iv-print="all">导出整篇 PDF</button>
+    <button type="button" class="iv-btn" data-iv-backup="export" title="把掌握进度、复习计划和 OJ 代码导出为一个文件">导出学习进度</button>
+    <button type="button" class="iv-btn" data-iv-backup="import" title="在另一台设备或浏览器上导入进度文件">导入学习进度</button>
+    <input type="file" accept="application/json,.json" data-iv-backup-file hidden>
   </div>
+  <p class="iv-fine">进度只保存在当前浏览器（不同浏览器、设备之间不互通）。换设备时用“导出 / 导入学习进度”迁移。</p>
 </header>
 
 <div class="iv-toolbar" role="search">
@@ -44,7 +49,7 @@ extra_js:
   <label class="iv-toggle"><input type="checkbox" data-iv-undone> 只看未掌握</label>
   <button type="button" class="iv-btn" data-iv-expand="all">展开知识树</button>
   <button type="button" class="iv-btn" data-iv-expand="none">折叠</button>
-  <button type="button" class="iv-btn iv-btn--primary" data-iv-quiz>随机抽题</button>
+  <button type="button" class="iv-btn iv-btn--primary" data-iv-quiz>复习抽题</button>
 </div>
 <p class="iv-search-status" data-iv-status hidden></p>
 
@@ -69,11 +74,12 @@ extra_js:
 
 <div class="iv-layout">
   <nav class="iv-nav" aria-label="目录">
-    <p class="iv-nav__title">目录</p>
+    <p class="iv-nav__title">目录 <span class="iv-nav__tools"><button type="button" data-iv-nav-all="open">全部展开</button><button type="button" data-iv-nav-all="close">全部收起</button><button type="button" data-iv-nav-all="auto" title="跟随滚动自动展开当前方向">自动</button></span></p>
     <ol>
       {%- for did in meta.order -%}
       {%- assign d = site.data.interview[did] -%}
-      <li>
+      <li class="iv-nav__dir" data-iv-nav-li="{{ d.id }}">
+        <button type="button" class="iv-nav__toggle" data-iv-nav-toggle="{{ d.id }}" aria-label="展开或收起 {{ d.title }}" aria-expanded="false"></button>
         <a href="#{{ d.id }}" data-iv-nav="{{ d.id }}">{{ d.title }} <span data-iv-count="{{ d.id }}"></span></a>
         <ol>
           {%- if d.tree -%}<li><a href="#{{ d.id }}-tree">知识树</a></li>{%- endif -%}
@@ -105,6 +111,9 @@ extra_js:
         </div>
         {%- endif -%}
       </header>
+
+      {%- assign intro = site.data.interview.notes[d.id]._intro -%}
+      {%- if intro -%}{%- include interview-notes.html n=intro -%}{%- endif -%}
 
       {%- if d.tree -%}
       {%- capture tree_md -%}{% include interview-tree/{{ d.id }}.md %}{%- endcapture -%}
@@ -187,12 +196,17 @@ extra_js:
       <button type="button" class="iv-quiz__close" data-iv-quiz-close aria-label="关闭">×</button>
     </div>
     <h3 id="iv-quiz-q" data-iv-quiz-q></h3>
-    <p class="iv-quiz__hint" data-iv-quiz-hint>先自己说一遍答案，再点“看答案”。</p>
+    <p class="iv-quiz__hint" data-iv-quiz-hint>先自己说一遍答案，再点“看答案”，然后按实际情况自评：系统会据此安排下次复习的时间。</p>
     <div class="iv-quiz__answer" data-iv-quiz-a hidden></div>
     <div class="iv-quiz__actions">
       <button type="button" class="iv-btn" data-iv-quiz-reveal>看答案</button>
-      <button type="button" class="iv-btn" data-iv-quiz-done>已掌握，下一题</button>
-      <button type="button" class="iv-btn iv-btn--primary" data-iv-quiz-next>下一题</button>
+      <span class="iv-quiz__grade" data-iv-quiz-grades hidden>
+        <button type="button" class="iv-btn iv-grade--again" data-iv-grade="again">忘了 <small>10 分钟后</small></button>
+        <button type="button" class="iv-btn iv-grade--hard" data-iv-grade="hard">模糊 <small>明天</small></button>
+        <button type="button" class="iv-btn iv-grade--good" data-iv-grade="good">记得 <small data-iv-grade-good>3 天后</small></button>
+      </span>
+      <button type="button" class="iv-btn" data-iv-quiz-next>跳过</button>
     </div>
   </div>
 </div>
+

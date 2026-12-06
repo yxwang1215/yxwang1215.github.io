@@ -96,6 +96,17 @@
 .iv-nav > ol > li { margin: 0 0 .35rem; }
 .iv-nav ol ol { padding-left: .8rem; border-left: 1px solid var(--iv-line); margin: .2rem 0 .5rem .2rem; display: none; }
 .iv-nav li:has(> a.is-active) > ol { display: block; }
+.iv-nav li.is-manual-open > ol { display: block !important; }
+.iv-nav li.is-manual-closed > ol { display: none !important; }
+.iv-nav__title { display: flex; justify-content: space-between; align-items: center; gap: .3rem; }
+.iv-nav__tools { display: inline-flex; gap: .15rem; text-transform: none; letter-spacing: 0; }
+.iv-nav__tools button { border: 0; background: var(--iv-soft); color: var(--iv-muted); font-size: .66rem; padding: .12rem .35rem; border-radius: 5px; cursor: pointer; }
+.iv-nav__tools button:hover { color: var(--iv-accent); }
+.iv-nav__dir { position: relative; padding-left: 1rem; }
+.iv-nav__toggle { position: absolute; left: -.15rem; top: .22rem; width: 1rem; height: 1rem; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 4px; }
+.iv-nav__toggle::before { content: ""; position: absolute; left: 50%; top: 50%; border-left: 5px solid #9a9eac; border-top: 4px solid transparent; border-bottom: 4px solid transparent; transform: translate(-40%, -50%); transition: transform .15s; }
+.iv-nav__toggle[aria-expanded="true"]::before { transform: translate(-50%, -40%) rotate(90deg); }
+.iv-nav__toggle:hover { background: var(--iv-soft); }
 .iv-nav a { display: flex; justify-content: space-between; gap: .4rem; color: var(--iv-muted); text-decoration: none; padding: .15rem 0; }
 .iv-nav a:hover, .iv-nav a.is-active { color: var(--iv-accent); }
 .iv-nav a.is-active { font-weight: 700; }
@@ -253,3 +264,38 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
   html.iv-print-one .iv-hero, html.iv-print-one .iv-trends, html.iv-print-one .iv-dir:not(.iv-print-target) { display: none !important; }
   html.iv-print-one .iv-print-target { break-before: auto; }
 }
+
+/* Links styled as buttons: keep the theme's link colour from overriding the button text. */
+.page__content a.iv-btn { text-decoration: none !important; border-bottom: 1px solid var(--iv-line); }
+.page__content a.iv-btn--primary, .page__content a.iv-btn--primary:visited { background: var(--iv-accent); border-color: var(--iv-accent); color: #fff !important; font-weight: 600; }
+.page__content a.iv-btn--primary:hover, .page__content a.iv-btn--primary:focus { background: #4f41b0; border-color: #4f41b0; color: #fff !important; }
+
+/* Long-form notes and figures */
+.iv-notes { margin: 0 0 1.1rem; }
+.iv-notes__body { font-size: .98rem; line-height: 1.85; color: #2c2f38; }
+.iv-notes__body p { margin: 0 0 .8rem; }
+.iv-notes__body ul { margin: 0 0 .8rem; padding-left: 1.3rem; }
+.iv-notes__body li { margin: .3rem 0; }
+.iv-notes__body strong { color: var(--iv-ink); }
+.iv-notes__body code { font-size: .88em; background: #f2f1fb; color: #4b3fb0; padding: .05em .35em; border-radius: 4px; }
+.iv-figs { display: grid; gap: .9rem; margin: .2rem 0 1rem; }
+.iv-figs--multi { grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+.iv-fig { margin: 0; border: 1px solid var(--iv-line); border-radius: 14px; padding: .7rem .8rem .6rem; background: #fff; }
+.iv-fig img { display: block; width: 100%; height: auto; }
+.iv-fig a { display: block; cursor: zoom-in; border: 0 !important; }
+.iv-fig figcaption { margin-top: .45rem; font-size: .84rem; line-height: 1.55; color: var(--iv-muted); }
+.iv-dir > .iv-notes { margin-bottom: 1.6rem; }
+.iv-sub { margin: .4rem 0 .3rem; font-size: .72rem; font-weight: 700; letter-spacing: .06em; color: var(--iv-muted); text-transform: uppercase; }
+@media print {
+  .iv-fig { break-inside: avoid; }
+  .iv-figs--multi { grid-template-columns: 1fr; }
+}
+
+/* Spaced-repetition grading */
+.iv-quiz__grade { display: inline-flex; gap: .4rem; flex-wrap: wrap; }
+.iv-quiz__grade[hidden] { display: none; }
+.iv-quiz__grade .iv-btn small { display: block; font-size: .68rem; color: var(--iv-muted); font-weight: 400; }
+.iv-grade--again { border-color: #f3c2cf; color: #c23b5e; }
+.iv-grade--hard { border-color: #f1dca8; color: #9a6b12; }
+.iv-grade--good { border-color: #b9e2cc; color: var(--iv-green); }
+.iv-quiz__answer .highlighter-rouge pre { margin: 0; }

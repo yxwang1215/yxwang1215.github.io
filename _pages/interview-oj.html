@@ -7,9 +7,9 @@ author_profile: false
 wide: true
 page_class: "oj-page"
 extra_css:
-  - /assets/css/oj.css?v=20261206-oj-v1
+  - /assets/css/oj.css?v=20261206-oj-v2
 extra_js:
-  - /assets/js/oj.js?v=20261206-oj-v1
+  - /assets/js/oj.js?v=20261206-oj-v2
 ---
 {%- assign probs = site.data.interview.oj -%}
 <header class="oj-hero">
@@ -67,4 +67,4 @@ extra_js:
 <template id="oj-desc-{{ p.id }}">{{ p.desc | markdownify }}</template>
 {%- endfor -%}
 <script type="application/json" id="oj-data">{{ probs | jsonify }}</script>
-<script>window.OJ_CONFIG = { worker: "{{ '/assets/js/oj-worker.js' | relative_url }}?v=20261206-oj-v1", harness: "{{ '/assets/oj/harness.py' | relative_url }}?v=20261206-oj-v1" };</script>
+<script>window.OJ_CONFIG = { worker: "{{ '/assets/js/oj-worker.js' | relative_url }}?v=20261206-oj-v2", harness: "{{ '/assets/oj/harness.py' | relative_url }}?v=20261206-oj-v2" };</script>

@@ -130,7 +130,7 @@ directories:
         description: "171 道题附答案，按基础/进阶/深挖筛选，可标记已掌握、按专题导出 PDF"
         url: "/interview/#posttrain"
       - title: "LLM 手撕 OJ"
-        description: "浏览器内判题：注意力、RoPE、DPO、GRPO、AdamW、投机解码等 20 道题"
+        description: "浏览器内判题：Transformer Block、GPT 前向、注意力、RoPE、DPO、GRPO 等 23 道题"
         url: "/interview/oj/"
       - title: "手撕代码讲解"
         description: "MHA、RoPE、DPO、GRPO、AdamW 等实现，均已实际运行核对"

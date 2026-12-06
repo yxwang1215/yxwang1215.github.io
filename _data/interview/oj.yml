@@ -3,6 +3,294 @@
 # tests (Python; every `test_*` function receives the user's namespace `ns`).
 # Helpers available inside tests: np, close(actual, expected, what), rng (seeded).
 # tests/oj_check.py verifies every solution passes and every starter fails.
+- id: decoder-block
+  title: Transformer Decoder Block（Llama 风格）
+  level: 进阶
+  tag: Transformer
+  desc: |
+    实现一个完整的 Llama 风格 decoder block：`decoder_block(x, p, n_heads)`，输入 `x: [T, D]`（单条序列），返回 `[T, D]`。
+
+    ```
+    h   = x + Attention(RMSNorm(x; ln1))
+    out = h + SwiGLU(RMSNorm(h; ln2))
+    ```
+
+    - `p` 是参数字典：`ln1, ln2: [D]`；`wq, wk, wv, wo: [D, D]`；`w1, w3: [D, F]`；`w2: [F, D]`；
+    - RMSNorm：`x / sqrt(mean(x²) + 1e-6) * w`；
+    - Attention：多头（`d = D // n_heads`），**因果** mask，缩放 `1/√d`；q、k 在拆头之后、点积之前加 **RoPE**（rotate_half 写法，`base=10000`，位置 `0..T−1`，与 RoPE 那道题相同）；
+    - SwiGLU：`(silu(h @ w1) * (h @ w3)) @ w2`。
+
+    建议先写好 `rms_norm`、`rope`、`attention`、`swiglu` 四个小函数再组装。
+  starter: |
+    import numpy as np
+
+    def decoder_block(x, p, n_heads):
+        # x: [T, D]
+        # TODO: h = x + attn(rms_norm(x)); out = h + ffn(rms_norm(h))
+        pass
+  solution: |
+    import numpy as np
+
+    def rms_norm(x, w, eps=1e-6):
+        return x / np.sqrt((x * x).mean(-1, keepdims=True) + eps) * w
+
+    def rope(x, base=10000.0):              # x: [H, T, d]
+        T, d = x.shape[-2], x.shape[-1]
+        inv = base ** (-np.arange(0, d, 2) / d)
+        ang = np.arange(T)[:, None] * inv[None, :]
+        ang = np.concatenate([ang, ang], -1)
+        rot = np.concatenate([-x[..., d // 2:], x[..., :d // 2]], -1)
+        return x * np.cos(ang) + rot * np.sin(ang)
+
+    def attention(x, p, n_heads):
+        T, D = x.shape
+        d = D // n_heads
+        split = lambda t: t.reshape(T, n_heads, d).transpose(1, 0, 2)   # [H, T, d]
+        q, k, v = split(x @ p['wq']), split(x @ p['wk']), split(x @ p['wv'])
+        q, k = rope(q), rope(k)
+        s = q @ k.transpose(0, 2, 1) / np.sqrt(d)                        # [H, T, T]
+        s = np.where(np.triu(np.ones((T, T), dtype=bool), 1), -np.inf, s)
+        s = s - s.max(-1, keepdims=True)
+        a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        o = (a @ v).transpose(1, 0, 2).reshape(T, D)
+        return o @ p['wo']
+
+    def swiglu(x, p):
+        g = x @ p['w1']
+        return (g / (1 + np.exp(-g)) * (x @ p['w3'])) @ p['w2']
+
+    def decoder_block(x, p, n_heads):
+        h = x + attention(rms_norm(x, p['ln1']), p, n_heads)
+        return h + swiglu(rms_norm(h, p['ln2']), p)
+  tests: |
+    def _rms(x, w): return x / np.sqrt((x * x).mean(-1, keepdims=True) + 1e-6) * w
+    def _rope(x):
+        T, d = x.shape[-2], x.shape[-1]; inv = 10000.0 ** (-np.arange(0, d, 2) / d)
+        a = np.arange(T)[:, None] * inv; a = np.concatenate([a, a], -1)
+        return x * np.cos(a) + np.concatenate([-x[..., d//2:], x[..., :d//2]], -1) * np.sin(a)
+    def _block(x, p, H, use_rope=True, causal=True):
+        T, D = x.shape; d = D // H; y = _rms(x, p['ln1'])
+        sp = lambda t: t.reshape(T, H, d).transpose(1, 0, 2)
+        q, k, v = sp(y @ p['wq']), sp(y @ p['wk']), sp(y @ p['wv'])
+        if use_rope: q, k = _rope(q), _rope(k)
+        s = q @ k.transpose(0, 2, 1) / np.sqrt(d)
+        if causal: s = np.where(np.triu(np.ones((T, T), bool), 1), -np.inf, s)
+        s = s - s.max(-1, keepdims=True); a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        h = x + (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo']
+        z = _rms(h, p['ln2']); g = z @ p['w1']
+        return h + (g / (1 + np.exp(-g)) * (z @ p['w3'])) @ p['w2']
+    def _params(D=16, F=40):
+        r = lambda *s: rng.normal(size=s) * (1 / np.sqrt(s[0]))
+        return {'ln1': 1 + .1 * rng.normal(size=D), 'ln2': 1 + .1 * rng.normal(size=D),
+                'wq': r(D, D), 'wk': r(D, D), 'wv': r(D, D), 'wo': r(D, D), 'w1': r(D, F), 'w3': r(D, F), 'w2': r(F, D)}
+    def test_shape(ns):
+        x = rng.normal(size=(5, 16)); out = ns['decoder_block'](x, _params(), 4)
+        assert np.shape(out) == (5, 16), f'输出形状应为 (5, 16)，得到 {np.shape(out)}'
+    def test_value(ns):
+        x = rng.normal(size=(7, 16)); p = _params()
+        close(ns['decoder_block'](x, p, 4), _block(x, p, 4), '完整 block 输出')
+    def test_causal(ns):
+        x = rng.normal(size=(6, 16)); p = _params(); x2 = x.copy(); x2[4:] += 5.0
+        a, b = ns['decoder_block'](x, p, 2), ns['decoder_block'](x2, p, 2)
+        close(a[:4], b[:4], '修改后面的 token 不应影响前面的输出（因果 mask）')
+    def test_rope_used(ns):
+        x = rng.normal(size=(6, 16)); p = _params()
+        out = ns['decoder_block'](x, p, 4)
+        if np.allclose(out, _block(x, p, 4, use_rope=False), atol=1e-6):
+            raise AssertionError('结果与“不加 RoPE”的版本相同：记得在 q、k 上加旋转位置编码')
+        close(out, _block(x, p, 4), '带 RoPE 的输出')
+
+- id: gpt-forward
+  title: 完整 GPT 前向 + 语言模型损失
+  level: 进阶
+  tag: Transformer
+  desc: |
+    用给定的 `decoder_block`（已在初始代码里实现好）搭一个完整的 decoder-only 语言模型：
+
+    `gpt_forward(tokens, params, n_heads)`，`tokens: [B, T]` 的整数数组，返回 `(logits, loss)`：
+
+    1. 词嵌入：`x = tok_emb[tokens]`，`tok_emb: [V, D]`；
+    2. 依次通过 `params['blocks']` 里的每个 block（每条序列单独调用 `decoder_block(x_b, p, n_heads)`）；
+    3. 最后的 RMSNorm：`params['ln_f']`；
+    4. **共享权重**的输出层：`logits = h @ tok_emb.T`，形状 `[B, T, V]`；
+    5. `loss`：下一个 token 预测的平均交叉熵——位置 `t` 的 logits 预测 `tokens[:, t+1]`，共 `B·(T−1)` 项取平均（标量 float）。
+  starter: |
+    import numpy as np
+
+    def rms_norm(x, w, eps=1e-6):
+        return x / np.sqrt((x * x).mean(-1, keepdims=True) + eps) * w
+
+    def decoder_block(x, p, n_heads):
+        # 已实现：Pre-RMSNorm + 因果多头注意力（无 RoPE）+ SwiGLU，x: [T, D]
+        T, D = x.shape; d = D // n_heads
+        y = rms_norm(x, p['ln1'])
+        sp = lambda t: t.reshape(T, n_heads, d).transpose(1, 0, 2)
+        q, k, v = sp(y @ p['wq']), sp(y @ p['wk']), sp(y @ p['wv'])
+        s = q @ k.transpose(0, 2, 1) / np.sqrt(d)
+        s = np.where(np.triu(np.ones((T, T), dtype=bool), 1), -np.inf, s)
+        s = s - s.max(-1, keepdims=True); a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        h = x + (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo']
+        z = rms_norm(h, p['ln2']); g = z @ p['w1']
+        return h + (g / (1 + np.exp(-g)) * (z @ p['w3'])) @ p['w2']
+
+    def gpt_forward(tokens, params, n_heads):
+        # TODO: 返回 (logits [B, T, V], loss)
+        pass
+  solution: |
+    import numpy as np
+
+    def rms_norm(x, w, eps=1e-6):
+        return x / np.sqrt((x * x).mean(-1, keepdims=True) + eps) * w
+
+    def decoder_block(x, p, n_heads):
+        T, D = x.shape; d = D // n_heads
+        y = rms_norm(x, p['ln1'])
+        sp = lambda t: t.reshape(T, n_heads, d).transpose(1, 0, 2)
+        q, k, v = sp(y @ p['wq']), sp(y @ p['wk']), sp(y @ p['wv'])
+        s = q @ k.transpose(0, 2, 1) / np.sqrt(d)
+        s = np.where(np.triu(np.ones((T, T), dtype=bool), 1), -np.inf, s)
+        s = s - s.max(-1, keepdims=True); a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        h = x + (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo']
+        z = rms_norm(h, p['ln2']); g = z @ p['w1']
+        return h + (g / (1 + np.exp(-g)) * (z @ p['w3'])) @ p['w2']
+
+    def gpt_forward(tokens, params, n_heads):
+        E = params['tok_emb']
+        x = E[tokens]                                   # [B, T, D]
+        for p in params['blocks']:
+            x = np.stack([decoder_block(xb, p, n_heads) for xb in x])
+        h = rms_norm(x, params['ln_f'])
+        logits = h @ E.T                                # [B, T, V]
+        z = logits[:, :-1]
+        tgt = tokens[:, 1:]
+        m = z.max(-1, keepdims=True)
+        lse = (m + np.log(np.exp(z - m).sum(-1, keepdims=True)))[..., 0]
+        nll = lse - np.take_along_axis(z, tgt[..., None], -1)[..., 0]
+        return logits, float(nll.mean())
+  tests: |
+    def _rms(x, w): return x / np.sqrt((x * x).mean(-1, keepdims=True) + 1e-6) * w
+    def _blk(x, p, H):
+        T, D = x.shape; d = D // H; y = _rms(x, p['ln1']); sp = lambda t: t.reshape(T, H, d).transpose(1, 0, 2)
+        q, k, v = sp(y @ p['wq']), sp(y @ p['wk']), sp(y @ p['wv'])
+        s = np.where(np.triu(np.ones((T, T), bool), 1), -np.inf, q @ k.transpose(0, 2, 1) / np.sqrt(d))
+        s = s - s.max(-1, keepdims=True); a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        h = x + (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo']; z = _rms(h, p['ln2']); g = z @ p['w1']
+        return h + (g / (1 + np.exp(-g)) * (z @ p['w3'])) @ p['w2']
+    def _model(V=11, D=16, F=32, L=2):
+        r = lambda *s: rng.normal(size=s) / np.sqrt(s[0])
+        blk = lambda: {'ln1': np.ones(D), 'ln2': np.ones(D), 'wq': r(D, D), 'wk': r(D, D), 'wv': r(D, D), 'wo': r(D, D),
+                       'w1': r(D, F), 'w3': r(D, F), 'w2': r(F, D)}
+        return {'tok_emb': rng.normal(size=(V, D)) * .5, 'blocks': [blk() for _ in range(L)], 'ln_f': np.ones(D)}
+    def _ref(tok, P, H):
+        E = P['tok_emb']; x = E[tok]
+        for p in P['blocks']: x = np.stack([_blk(xb, p, H) for xb in x])
+        lg = _rms(x, P['ln_f']) @ E.T; z = lg[:, :-1]; t = tok[:, 1:]
+        m = z.max(-1, keepdims=True); lse = (m + np.log(np.exp(z - m).sum(-1, keepdims=True)))[..., 0]
+        return lg, (lse - np.take_along_axis(z, t[..., None], -1)[..., 0]).mean()
+    def test_logits(ns):
+        P = _model(); tok = rng.integers(0, 11, size=(2, 6))
+        out = ns['gpt_forward'](tok, P, 4)
+        assert isinstance(out, tuple) and len(out) == 2, '应返回 (logits, loss) 二元组'
+        lg, _ = _ref(tok, P, 4); close(out[0], lg, 'logits（检查共享权重的输出层与最后的 RMSNorm）')
+    def test_loss(ns):
+        P = _model(); tok = rng.integers(0, 11, size=(3, 5))
+        _, ls = _ref(tok, P, 2); close(ns['gpt_forward'](tok, P, 2)[1], ls, 'loss（位置 t 预测 tokens[t+1]，共 B·(T−1) 项）')
+    def test_causal(ns):
+        P = _model(); a = rng.integers(0, 11, size=(1, 6)); b = a.copy(); b[0, 5] = (b[0, 5] + 3) % 11
+        la, lb = ns['gpt_forward'](a, P, 4)[0], ns['gpt_forward'](b, P, 4)[0]
+        close(la[0, :5], lb[0, :5], '改动最后一个 token 不应影响前面位置的 logits')
+
+- id: encoder-block
+  title: Transformer Encoder Block（BERT 风格）
+  level: 进阶
+  tag: Transformer
+  desc: |
+    实现原始 Transformer / BERT 风格的 encoder，两个函数：
+
+    1. `sinusoidal_pe(T, D)`：`PE[pos, 2i] = sin(pos / 10000^(2i/D))`，`PE[pos, 2i+1] = cos(pos / 10000^(2i/D))`，返回 `[T, D]`。
+    2. `encoder_block(x, valid, p, n_heads)`：`x: [T, D]`，`valid: [T]` 布尔数组（`False` 表示 padding）。**Post-LN**：
+
+    ```
+    h   = LayerNorm(x + MHA(x); g1, b1)
+    out = LayerNorm(h + FFN(h); g2, b2)
+    FFN(h) = GELU(h @ w1 + c1) @ w2 + c2
+    ```
+
+    - 双向注意力（无因果 mask），但**任何 query 都不能看 padding 位置的 key**；
+    - 投影带 bias：`q = x @ wq + bq`，`k`、`v`、`o` 同理（`bk, bv, bo`）；
+    - LayerNorm 用有偏方差、`eps = 1e-5`；GELU 用 tanh 近似：`0.5·z·(1 + tanh(√(2/π)·(z + 0.044715·z³)))`。
+  starter: |
+    import numpy as np
+
+    def sinusoidal_pe(T, D):
+        pass
+
+    def encoder_block(x, valid, p, n_heads):
+        pass
+  solution: |
+    import numpy as np
+
+    def sinusoidal_pe(T, D):
+        pos = np.arange(T)[:, None]
+        div = 10000.0 ** (np.arange(0, D, 2) / D)
+        pe = np.zeros((T, D))
+        pe[:, 0::2] = np.sin(pos / div)
+        pe[:, 1::2] = np.cos(pos / div)
+        return pe
+
+    def layer_norm(x, g, b, eps=1e-5):
+        mu = x.mean(-1, keepdims=True)
+        var = ((x - mu) ** 2).mean(-1, keepdims=True)
+        return (x - mu) / np.sqrt(var + eps) * g + b
+
+    def gelu(z):
+        return 0.5 * z * (1 + np.tanh(np.sqrt(2 / np.pi) * (z + 0.044715 * z ** 3)))
+
+    def encoder_block(x, valid, p, n_heads):
+        T, D = x.shape
+        d = D // n_heads
+        sp = lambda t: t.reshape(T, n_heads, d).transpose(1, 0, 2)
+        q = sp(x @ p['wq'] + p['bq']); k = sp(x @ p['wk'] + p['bk']); v = sp(x @ p['wv'] + p['bv'])
+        s = q @ k.transpose(0, 2, 1) / np.sqrt(d)
+        s = np.where(valid[None, None, :], s, -np.inf)
+        s = s - s.max(-1, keepdims=True)
+        a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        attn = (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo'] + p['bo']
+        h = layer_norm(x + attn, p['g1'], p['b1'])
+        f = gelu(h @ p['w1'] + p['c1']) @ p['w2'] + p['c2']
+        return layer_norm(h + f, p['g2'], p['b2'])
+  tests: |
+    def _ln(x, g, b): mu = x.mean(-1, keepdims=True); return (x - mu) / np.sqrt(x.var(-1, keepdims=True) + 1e-5) * g + b
+    def _gelu(z): return 0.5 * z * (1 + np.tanh(np.sqrt(2 / np.pi) * (z + 0.044715 * z ** 3)))
+    def _enc(x, valid, p, H):
+        T, D = x.shape; d = D // H; sp = lambda t: t.reshape(T, H, d).transpose(1, 0, 2)
+        q, k, v = sp(x @ p['wq'] + p['bq']), sp(x @ p['wk'] + p['bk']), sp(x @ p['wv'] + p['bv'])
+        s = np.where(valid[None, None], q @ k.transpose(0, 2, 1) / np.sqrt(d), -np.inf)
+        s = s - s.max(-1, keepdims=True); a = np.exp(s); a /= a.sum(-1, keepdims=True)
+        h = _ln(x + (a @ v).transpose(1, 0, 2).reshape(T, D) @ p['wo'] + p['bo'], p['g1'], p['b1'])
+        return _ln(h + _gelu(h @ p['w1'] + p['c1']) @ p['w2'] + p['c2'], p['g2'], p['b2'])
+    def _params(D=12, F=24):
+        r = lambda *s: rng.normal(size=s) / np.sqrt(s[0]); b = lambda n: .1 * rng.normal(size=n)
+        return {'wq': r(D, D), 'wk': r(D, D), 'wv': r(D, D), 'wo': r(D, D), 'bq': b(D), 'bk': b(D), 'bv': b(D), 'bo': b(D),
+                'g1': 1 + b(D), 'b1': b(D), 'g2': 1 + b(D), 'b2': b(D), 'w1': r(D, F), 'c1': b(F), 'w2': r(F, D), 'c2': b(D)}
+    def test_pe(ns):
+        pe = ns['sinusoidal_pe'](50, 16)
+        pos = np.arange(50)[:, None]; div = 10000.0 ** (np.arange(0, 16, 2) / 16)
+        close(pe[:, 0::2], np.sin(pos / div), '偶数维 sin'); close(pe[:, 1::2], np.cos(pos / div), '奇数维 cos')
+    def test_block(ns):
+        x = rng.normal(size=(6, 12)); valid = np.ones(6, bool); p = _params()
+        close(ns['encoder_block'](x, valid, p, 3), _enc(x, valid, p, 3), '无 padding 时的输出')
+    def test_padding(ns):
+        x = rng.normal(size=(7, 12)); valid = np.array([1, 1, 1, 1, 1, 0, 0], bool); p = _params()
+        out = ns['encoder_block'](x, valid, p, 3)
+        close(out, _enc(x, valid, p, 3), '带 padding mask 的输出')
+        x2 = x.copy(); x2[5:] = rng.normal(size=(2, 12)) * 10
+        close(ns['encoder_block'](x2, valid, p, 3)[:5], out[:5], '改动 padding 位置的内容不应影响有效 token 的输出')
+    def test_bidirectional(ns):
+        x = rng.normal(size=(5, 12)); valid = np.ones(5, bool); p = _params(); x2 = x.copy(); x2[4] += 3
+        a, b = ns['encoder_block'](x, valid, p, 3), ns['encoder_block'](x2, valid, p, 3)
+        assert not np.allclose(a[0], b[0]), 'encoder 是双向的：改动最后一个 token 应该影响第一个 token 的输出（不要加因果 mask）'
+
 - id: softmax
   title: 数值稳定的 Softmax
   level: 基础

@@ -11,7 +11,7 @@ tags:
 ---
 
 <div class="diary-note" markdown="1">
-**一句话。** 新上线了 [大模型面试复习手册](/interview/) 和 [LLM 手撕 OJ](/interview/oj/)。手册按 9 个方向、56 个子类组织，知识树共约 700 个节点，附 171 道题的参考答案、138 条资料链接；OJ 有 20 道题，代码在浏览器里用 Pyodide 跑，提交即判题。
+**一句话。** 新上线了 [大模型面试复习手册](/interview/) 和 [LLM 手撕 OJ](/interview/oj/)。手册按 9 个方向、56 个子类组织，知识树共约 700 个节点，附 171 道题的参考答案、138 条资料链接；OJ 有 23 道题（含完整的 Transformer Block 与 GPT 前向），代码在浏览器里用 Pyodide 跑，提交即判题。
 </div>
 
 ## 为什么是一棵树
@@ -46,7 +46,7 @@ tags:
 
 ## 一个不需要服务器的 OJ
 
-手撕题光看答案没用，得自己写一遍。于是做了 [LLM 手撕 OJ](/interview/oj/)：20 道题，从数值稳定的 softmax、GQA、RoPE，到 DPO 损失、GRPO 优势、GAE、AdamW、MoE 路由、online softmax、投机解码的接受与重采样，再加 AUC、LRU 这类常规题。
+手撕题光看答案没用，得自己写一遍。于是做了 [LLM 手撕 OJ](/interview/oj/)：23 道题，从完整的 Llama 风格 Transformer Block、GPT 前向加语言模型 loss、BERT 式 Encoder，到数值稳定的 softmax、GQA、RoPE，到 DPO 损失、GRPO 优势、GAE、AdamW、MoE 路由、online softmax、投机解码的接受与重采样，再加 AUC、LRU 这类常规题。
 
 它完全跑在浏览器里：[Pyodide](https://pyodide.org/) 把 CPython 和 NumPy 编译成 WebAssembly，判题代码放在 Web Worker 里执行，写出死循环也只会被 15 秒的超时杀掉，不会卡住页面。测试会检查一些容易忽略的地方——softmax 有没有减最大值、top-p 是不是“首次达到 p”的最小集合、online softmax 是否真的逐块计算（会拦截一次性传给 `np.exp` 的整行分数）、投机解码的接受加重采样是否恰好还原出目标分布。每道题的参考解都在 CI 之外单独校验过：参考解必须全过，初始代码必须挂。
 
