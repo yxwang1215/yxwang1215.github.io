@@ -114,6 +114,10 @@
 .iv-nav ol ol a.is-current { color: var(--iv-accent); background: var(--iv-accent-soft); font-weight: 700; }
 .iv-nav ol ol a.is-current::before { content: ""; position: absolute; left: -.42rem; top: .25rem; bottom: .25rem; width: 2px; border-radius: 2px; background: var(--iv-accent); }
 .iv-nav__tools button.is-on { color: var(--iv-accent); background: var(--iv-accent-soft); }
+.iv-nav ol ol a.is-trail { color: var(--iv-accent); font-weight: 600; }
+.iv-nav__tree { margin-left: .1rem; }
+.iv-nav__tree a { display: block; font-size: .76rem; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.iv-nav__tree ol a { font-size: .72rem; }
 
 /* Back to top */
 .iv-top { position: fixed; right: 1.4rem; bottom: 1.6rem; z-index: 950; width: 2.8rem; height: 2.8rem; border-radius: 50%; border: 1px solid var(--iv-line); background: rgba(255, 255, 255, .95); color: var(--iv-ink); box-shadow: 0 6px 20px rgba(32, 35, 43, .14); cursor: pointer; display: grid; place-items: center; font-size: 1.15rem; line-height: 1; opacity: 0; transform: translateY(12px); pointer-events: none; transition: opacity .2s, transform .2s, color .15s, border-color .15s; }

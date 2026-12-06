@@ -96,6 +96,10 @@ $$\mathrm{KL}(p_S\|p_T) = \mathbb E_{y\sim p_S}\Big[\sum_t \big(\log p_S(y_t\mid
 
 这等价于一个 RL 问题：学生是策略，**每个 token 的奖励是 `log p_T − log p_S`**。和 RLVR 相比，它的奖励是**稠密的**（每个 token 都有），而不是只在末尾有一个 0/1。所以 on-policy 蒸馏收敛快得多，但上限受教师限制。
 
+### 2026：专家 RL + on-policy 蒸馏合并
+
+On-policy 蒸馏已进入大模型后训练的主流程。DeepSeek-V4 的做法是：先针对数学、代码、Agent 等领域分别训练专家模型（各自 SFT + RL，避免不同领域的奖励相互干扰），再用 on-policy 蒸馏把各个专家的能力合并进一个模型——学生在自己生成的序列上，逐 token 向对应领域专家的分布对齐。小模型也直接从旗舰模型 on-policy 蒸馏，比各自跑 RL 便宜得多。与离线蒸馏（拒绝采样 SFT）相比，on-policy 蒸馏在学生自己会走到的状态上纠错，没有暴露偏差。
+
 ## 推理能力蒸馏 {#reasoning}
 
 ### 长 CoT 数据

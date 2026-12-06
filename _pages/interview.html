@@ -8,9 +8,9 @@ wide: true
 page_class: "interview-page"
 extra_css:
   - /assets/css/learn.css?v=20261206-ln1
-  - /assets/css/interview.css?v=20261206-iv-v4
+  - /assets/css/interview.css?v=20261206-iv-v5
 extra_js:
-  - /assets/js/interview.js?v=20261206-iv-v4
+  - /assets/js/interview.js?v=20261206-iv-v5
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign total_q = 0 -%}
@@ -76,7 +76,7 @@ extra_js:
 
 <div class="iv-layout">
   <nav class="iv-nav" aria-label="目录">
-    <p class="iv-nav__title">目录 <span class="iv-nav__tools"><button type="button" data-iv-nav-all="open">全部展开</button><button type="button" data-iv-nav-all="close">全部收起</button><button type="button" data-iv-nav-all="auto" title="跟随滚动自动展开当前方向">自动</button></span></p>
+    <p class="iv-nav__title">目录 <span class="iv-nav__tools"><button type="button" data-iv-nav-all="open" title="临时展开所有方向，滚到下一个方向后恢复跟随">全部展开</button><button type="button" data-iv-nav-all="close">全部收起</button></span></p>
     <ol>
       {%- for did in meta.order -%}
       {%- assign d = site.data.interview[did] -%}

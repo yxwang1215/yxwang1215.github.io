@@ -58,6 +58,11 @@ sections:
 - H800 是 H100 的出口版本，算力相同，NVLink 带宽被限制到 400 GB/s，这正是 DeepSeek-V3 要精心设计通信重叠（DualPipe）的原因之一；
 - 实际能达到的矩阵乘算力约为峰值的 70%–80%，带宽约为峰值的 80%–90%。
 
+### 2026：Blackwell 与机柜级 NVLink
+
+- **FP4 Tensor Core**：Blackwell（B200、GB200）新增 FP4（NVFP4 / MXFP4）的 Tensor Core，吞吐约为 FP8 的两倍，使 4-bit 推理和 4-bit 预训练成为现实选项（见“混合精度”一篇）。
+- **GB200 NVL72**：把 72 张 GPU 放进一个 NVLink 域，全互联。原来只能在 8 卡机内做的 TP 和 EP 可以扩展到整个机柜，MoE 的 all-to-all 大部分走 NVLink 而不是 IB，流水线级数也可以减少。新的约束是：机柜之间仍是 IB，数据并行和跨柜通信要按柜做拓扑感知；故障域也变大了，一张卡出问题可能影响整个机柜。
+
 ## 互联 {#interconnect}
 
 | 互联 | 位置 | 带宽量级（单向） | 说明 |

@@ -341,18 +341,68 @@
    * whole list; "自动" goes back to following the page. A click on one triangle only
    * overrides that direction until you scroll into another one. */
 
-  var NAV_KEY = 'yx-iv-nav-mode-v2';
-  try { localStorage.removeItem('yx-iv-nav-v1'); } catch (e) { /* old per-direction state kept stale folds */ }
-  var navMode = 'auto';
-  try { navMode = localStorage.getItem(NAV_KEY) || 'auto'; } catch (e) { /* ignore */ }
+  // Manual "expand all / collapse all" is temporary: it lasts until you scroll into
+  // another direction, then the nav follows the page again. Nothing is persisted (a
+  // remembered "collapse all" used to switch auto-follow off for good).
+  try { localStorage.removeItem('yx-iv-nav-v1'); localStorage.removeItem('yx-iv-nav-mode-v2'); } catch (e) { /* ignore */ }
   var override = {};          // dir id → true/false, cleared when the active direction changes
-  var activeTop = null, activeSub = null, pinned = null;
+  var activeKey = null, pinned = null;
   var nav = document.querySelector('.iv-nav');
   var navDirs = $$('[data-iv-nav-li]');
+
+  // Knowledge-tree nodes (level 1 and level 2) become a third and fourth nav level
+  // under each direction's "知识树" entry.
+  function nodeText(li) {
+    var s = '';
+    li.childNodes.forEach(function (n) {
+      if (n.nodeType === 1 && (n.tagName === 'UL' || n.tagName === 'BUTTON' || n.classList.contains('iv-tree-count') || n.classList.contains('iv-tl'))) return;
+      s += n.textContent;
+    });
+    return s.replace(/\s+/g, ' ').trim();
+  }
+  function navItem(li) {
+    var item = document.createElement('li');
+    var a = document.createElement('a');
+    a.href = '#' + li.id;
+    a.textContent = nodeText(li);
+    a.title = a.textContent;
+    item.appendChild(a);
+    return item;
+  }
+  var treeNodes = {};         // "<dir>-tree" → [{el, kids: [el...]}]
+  $$('[data-iv-tree]').forEach(function (tree) {
+    var dir = tree.getAttribute('data-iv-tree');
+    var entry = nav && nav.querySelector('a[href="#' + dir + '-tree"]');
+    if (!entry) return;
+    var ol0 = document.createElement('ol');
+    ol0.className = 'iv-nav__tree';
+    var list = treeNodes[dir + '-tree'] = [];
+    $$(':scope > ul > li', tree).forEach(function (li0, i) {
+      li0.id = li0.id || dir + '-n' + (i + 1);
+      var item0 = navItem(li0), kids = [];
+      var subs = $$(':scope > ul > li', li0);
+      if (subs.length) {
+        var ol1 = document.createElement('ol');
+        subs.forEach(function (li1, j) {
+          li1.id = li1.id || li0.id + '-' + (j + 1);
+          ol1.appendChild(navItem(li1));
+          kids.push(li1);
+        });
+        item0.appendChild(ol1);
+      }
+      ol0.appendChild(item0);
+      list.push({ el: li0, kids: kids });
+    });
+    entry.parentNode.appendChild(ol0);
+  });
+
   var topLinks = {};
   $$('[data-iv-nav]').forEach(function (a) { topLinks[a.getAttribute('data-iv-nav')] = a; });
   var subLinks = {};
-  $$('.iv-nav ol ol a[href^="#"]').forEach(function (a) { subLinks[a.getAttribute('href').slice(1)] = a; });
+  $$('.iv-nav > ol > li > ol > li > a[href^="#"]').forEach(function (a) { subLinks[a.getAttribute('href').slice(1)] = a; });
+  var nodeLinks = {};
+  $$('.iv-nav__tree a[href^="#"]').forEach(function (a) { nodeLinks[a.getAttribute('href').slice(1)] = a; });
+  var allLinks = $$('.iv-nav a[href^="#"]');
 
   // Reading targets: every direction (plus the library and sources) and, inside each, its tree and topics.
   var tops = Object.keys(topLinks).map(function (id) { return document.getElementById(id); }).filter(Boolean);
@@ -362,14 +412,25 @@
       .filter(function (el) { return el && sec.contains(el); });
   });
 
+  // The chain of nav links for the current position: [direction, section, tree node, tree sub-node].
+  var chain = [];
   function syncNav() {
+    var openLis = chain.map(function (a) { return a.parentNode; });
     navDirs.forEach(function (li) {
       var id = li.getAttribute('data-iv-nav-li');
-      var open = id in override ? override[id] : navMode === 'open' ? true : navMode === 'close' ? false : id === activeTop;
+      var open = id in override ? override[id] : openLis.indexOf(li) >= 0;
       li.classList.toggle('is-open', open);
       li.querySelector('[data-iv-nav-toggle]').setAttribute('aria-expanded', open ? 'true' : 'false');
     });
-    $$('[data-iv-nav-all]').forEach(function (b) { b.classList.toggle('is-on', b.getAttribute('data-iv-nav-all') === navMode); });
+    $$('.iv-nav__dir li').forEach(function (li) {
+      if (li.querySelector(':scope > ol')) li.classList.toggle('is-open', openLis.indexOf(li) >= 0);
+    });
+    allLinks.forEach(function (a) {
+      var k = chain.indexOf(a);
+      a.classList.toggle('is-active', k === 0);
+      a.classList.toggle('is-current', k > 0 && k === chain.length - 1);
+      a.classList.toggle('is-trail', k > 0 && k < chain.length - 1);
+    });
   }
 
   function readingLine() {
@@ -377,35 +438,54 @@
     var b = bar ? bar.getBoundingClientRect().bottom : 0;
     return Math.max(b + 48, 130);
   }
+  function visible(el) { return el && !el.hidden && el.offsetParent; }
   function lastPassed(list, line) {
     var hit = null;
     for (var i = 0; i < list.length; i++) {
       var el = list[i];
-      if (el.hidden || !el.offsetParent) continue;
+      if (!visible(el)) continue;
       if (el.getBoundingClientRect().top <= line) hit = el; else break;
     }
     return hit;
   }
+  function chainFor(top, sub, n0, n1) {
+    return [top && topLinks[top.id], sub && subLinks[sub.id], n0 && nodeLinks[n0.id], n1 && nodeLinks[n1.id]]
+      .filter(Boolean);
+  }
   function spy() {
     var line = readingLine();
     var top = lastPassed(tops, line), sub = top ? lastPassed(subsOf[top.id], line) : null;
+    var n0 = null, n1 = null;
+    var nodes = sub && treeNodes[sub.id];
+    if (nodes) {
+      var hit = lastPassed(nodes.map(function (x) { return x.el; }), line);
+      if (hit) {
+        n0 = hit;
+        n1 = lastPassed(nodes.filter(function (x) { return x.el === hit; })[0].kids, line);
+      }
+    }
     // A link you just clicked stays current until you scroll by hand (the last
     // topics on the page can never reach the reading line on their own).
     if (pinned) {
       var r = pinned.getBoundingClientRect();
       if (r.top < innerHeight && r.bottom > 0) {
         top = tops.filter(function (s) { return s.contains(pinned); })[0] || top;
-        sub = subLinks[pinned.id] ? pinned : null;
+        sub = (top && subsOf[top.id] || []).filter(function (s) { return s.contains(pinned); })[0] || null;
+        n0 = n1 = null;
+        if (nodeLinks[pinned.id]) {
+          var up = pinned.parentElement && pinned.parentElement.closest('li');
+          if (up && nodeLinks[up.id]) { n0 = up; n1 = pinned; } else n0 = pinned;
+        }
       } else pinned = null;
     }
-    var topId = top ? top.id : null, subId = sub ? sub.id : null;
-    if (topId === activeTop && subId === activeSub) return;
-    if (topId !== activeTop) override = {};
-    activeTop = topId; activeSub = subId;
-    Object.keys(topLinks).forEach(function (k) { topLinks[k].classList.toggle('is-active', k === topId); });
-    Object.keys(subLinks).forEach(function (k) { subLinks[k].classList.toggle('is-current', k === subId); });
+    var next = chainFor(top, sub, n0, n1);
+    var key = next.map(function (a) { return a.getAttribute('href'); }).join(' ');
+    if (key === activeKey) return;
+    if ((chain[0] || null) !== (next[0] || null)) override = {};
+    activeKey = key;
+    chain = next;
     syncNav();
-    keepVisible(subId ? subLinks[subId] : topId ? topLinks[topId] : null);
+    keepVisible(chain[chain.length - 1] || null);
   }
   // Scroll the nav panel itself (never the page) so the current entry stays in view.
   function keepVisible(a) {
@@ -420,6 +500,8 @@
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   ['wheel', 'touchmove', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { pinned = null; }, { passive: true }); });
+  // Dragging the scrollbar or clicking elsewhere also releases a clicked link.
+  document.addEventListener('mousedown', function (e) { if (!(e.target instanceof Element) || !e.target.closest('.iv-nav')) pinned = null; });
 
   document.addEventListener('click', function (e) {
     var t = e.target.closest('[data-iv-nav-toggle]');
@@ -431,15 +513,23 @@
     }
     var all = e.target.closest('[data-iv-nav-all]');
     if (all) {
-      navMode = all.getAttribute('data-iv-nav-all');
-      override = {};
-      try { localStorage.setItem(NAV_KEY, navMode); } catch (err) { /* ignore */ }
+      var openAll = all.getAttribute('data-iv-nav-all') === 'open';
+      navDirs.forEach(function (li) { override[li.getAttribute('data-iv-nav-li')] = openAll; });
       syncNav();
       return;
     }
     var link = e.target.closest('.iv-nav a[href^="#"]');
     if (link) {
       pinned = document.getElementById(link.getAttribute('href').slice(1));
+      // A tree node may sit inside a folded branch: unfold its ancestors (and itself)
+      // before the browser jumps to it.
+      if (pinned && pinned.closest('[data-iv-tree]')) {
+        var p = pinned;
+        while (p && !p.hasAttribute('data-iv-tree')) {
+          if (p.tagName === 'LI' && p.classList.contains('has-children')) setOpen(p, true);
+          p = p.parentElement;
+        }
+      }
       setTimeout(spy, 60);
     }
   });

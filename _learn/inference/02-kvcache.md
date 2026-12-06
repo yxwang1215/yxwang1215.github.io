@@ -92,6 +92,12 @@ $$\text{KV 字节} = 2 \times L \times n_{kv} \times d_{head} \times \text{bytes
 
 结构细节见[架构基础 · 注意力机制]({{ '/interview/learn/foundations/02-attention/' | relative_url }})。
 
+### 2026：混合 / 稀疏注意力下多种 cache 共存
+
+新结构让同一个模型里出现多种形态的 cache：全注意力层的 KV 随长度增长，线性注意力层只有固定大小的**递归状态**，滑窗层只保留窗口，压缩 / 稀疏注意力层存压缩后的 KV 和**索引器 cache**。分页分配器原本假设所有层的 block 形状一致，现在需要按类型分池或用统一的页抽象（vLLM 的 hybrid KV cache manager）；不同 cache 还可以用不同精度（DeepSeek-V4 在 vLLM 中注意力 cache 用 FP8、索引器 cache 用 FP4）。
+
+带来的新问题：前缀缓存只能在保存过递归状态的位置命中；投机解码拒绝草稿时，KV 只需丢掉末尾，而递归状态已被更新，需要保存每步状态或重新计算。
+
 ## KV 量化 {#quant}
 
 把缓存的 K、V 存成低精度，读取时再反量化。

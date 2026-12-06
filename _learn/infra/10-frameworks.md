@@ -100,6 +100,12 @@ RL 框架（verl、OpenRLHF、NeMo-RL 等）需要同时运行推理引擎（生
 
 选择时还要考虑**权重同步**：训练引擎的切分方式（FSDP 分片或 Megatron 的 TP/PP 切片）要转换成推理引擎（vLLM/SGLang）的 TP 切分，Megatron 后端的转换更复杂。大规模 MoE 的 RL 训练一般选 Megatron 后端；研究原型和中小模型用 FSDP 后端。RL 系统的其他方面见[后训练 · RL 系统与工程]({{ '/interview/learn/posttrain/10-rl-system/' | relative_url }})。
 
+### 2026：全异步 RL 与训推一致
+
+- **全异步**：生成集群和训练集群分开，rollout 不等训练完成就继续用稍旧的权重生成（AReaL 等）。为保证正确性：限制样本的**陈旧度**（生成时的策略版本与当前版本之差不超过 η）；用**解耦的 PPO 目标**，把实际生成样本的“行为策略”与用于裁剪的“近端策略”分开，前者做重要性采样修正、后者做信任域裁剪；支持**可中断 rollout**，更新权重时中断正在生成的序列、用新权重继续，并记录每个 token 的生成版本或 logprob。
+- **训推权重同步**：训练完成一步后，把新权重快速推送到推理引擎（NCCL 广播、按桶传输、权重热更新），同步耗时直接影响整体吞吐。
+- **批不变 kernel**：推理引擎在不同 batch 大小下会选择不同的切分和归约顺序，结果在末位上不同，导致推理引擎的 logprob 与训练框架重算的不一致，on-policy 实际变成 off-policy。批不变的矩阵乘、RMSNorm、注意力 kernel 能让同一输入在任意 batch 下逐比特一致；另一种做法是用截断重要性采样修正两者的差异。
+
 <div class="ln-box ln-box--key" markdown="1">
 <span class="ln-box__title">面试速答</span>
 Megatron-Core：TP/PP/CP/EP/FP8 最完整、性能最好，需要改写模型，适合千卡预训练和大 MoE。DeepSpeed：ZeRO + Offload，配置简单、侵入小，适合中等规模微调。PyTorch 原生：DTensor 用 Shard/Replicate/Partial 统一表达各种并行，FSDP2 按参数切分，TorchTitan 是多维并行的参考实现。其他：nanotron、ColossalAI、veScale、MindSpeed（昇腾）。verl 的 FSDP 后端易用、适合中小模型，Megatron 后端适合大模型和 MoE。

@@ -54,6 +54,10 @@ AdamW 的 “W” 是**解耦权重衰减**：原始 Adam 把 L2 正则加进梯
 - **Muon**：对二维权重矩阵，先算动量，再用几步 Newton–Schulz 迭代把动量矩阵**正交化**（近似把它的奇异值都变成 1），用正交化后的矩阵更新。直觉是：Adam 的更新矩阵通常被少数几个方向主导，正交化让所有方向都得到更新。Moonshot 的 Moonlight 和 Kimi K2 报告在大规模训练中样本效率约为 AdamW 的 2 倍。embedding、输出层和一维参数仍用 AdamW。
 - **Shampoo / SOAP**：用梯度的左右协方差矩阵做完整的矩阵预条件（二阶方法的近似），效果好但计算开销大；SOAP 在 Shampoo 的特征基底里运行 Adam，更稳定。
 
+### 2026：Muon 走到万亿参数（MuonClip）
+
+Kimi K2 用 Muon 在 15.5T token 上训练了 1T 参数的 MoE，全程没有 loss spike。直接放大 Muon 时遇到的问题是部分注意力头的 logit（`q·k/√d`）持续增大，最终引发 spike。K2 的 **MuonClip** = Muon + **QK-Clip**：每步更新后统计每个头的最大注意力 logit，超过阈值 τ 时把该头的 `W_q`、`W_k` 各乘以 `√(τ/max)`，只作用于出问题的头，不改变前向结构。报告中 QK-Clip 主要在训练早期对少量头生效，之后基本不再触发。为什么不用 QK-Norm，见“训练稳定性”一篇。
+
 ## 学习率调度 {#lr}
 
 {% include learn-fig.html src="pretrain/lr-schedules" cap="<b>cosine 与 WSD。</b>cosine 必须事先确定总步数；WSD 在平台期任意时刻都能分叉出一个衰减段。" %}

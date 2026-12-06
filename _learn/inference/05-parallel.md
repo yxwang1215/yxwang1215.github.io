@@ -59,6 +59,12 @@ MoE 模型的参数绝大部分在专家里（DeepSeek-V3 共 671B，激活 37B�
 - 用双 micro-batch 重叠：一个 micro-batch 在算注意力时，另一个在做 all-to-all 通信；
 - 用 DeepEP 库做高效的 all-to-all（机内 NVLink、机间 RDMA）。
 
+### 2026：大 EP + PD 分离成为大 MoE 的标准部署
+
+- **为什么**：MoE 总参数大，但每个 token 只激活少数专家。EP 小时每张卡要放很多专家，显存被权重占满，KV 空间和 batch 都上不去，每个专家分到的 token 也少、GEMM 效率低。把专家分散到几十上百张卡后，每卡只放少数专家，省出显存给 KV cache，batch 变大，算术强度上升。
+- **怎么配**：prefill 和 decode 分到不同实例（PD 分离），各自选择并行度和 batch；decode 侧用大 EP，注意力部分用 DP（避免 MLA 在 TP 下重复存 KV），配合 DeepEP 的低延迟 all-to-all、专家负载均衡（冗余专家 + 动态放置，EPLB），以及两个 micro-batch 交替执行来重叠通信与计算。
+- **实践**：SGLang 在 96 张 H100 上复现了 DeepSeek 官方的吞吐，之后推广到 Kimi K2（128 张 H200）和 Blackwell。更进一步的 Attention-FFN 分离（AFD）把注意力和专家放到不同 GPU 组，两组之间流水，可以独立扩缩。
+
 ## DP attention + EP MoE {#dpattn}
 
 {% include learn-fig.html src="inference/dp-ep" cap="<b>DP attention + EP MoE。</b>注意力按数据并行，每张卡处理自己那部分请求；专家按专家并行分布在所有卡上。" %}
