@@ -30,6 +30,13 @@ tags:
 
 一块钱一瓶，便宜到不需要决策；550 mL，刚好是「一口气喝完不勉强」的上限；一提十二瓶摆在桌边，就是一个**可视化进度条**。
 
+<figure>
+  <a href="/images/diary/2026-12-06-big-water-big-sleep/water-pack.jpg" target="_blank" rel="noopener" aria-label="查看原图：地板上一提塑封的 550 毫升瓶装水">
+    <img src="/images/diary/2026-12-06-big-water-big-sleep/water-pack.jpg" alt="地板上一提塑封好的 550 毫升瓶装水，十二瓶排成两排，塑料膜还没有拆开" loading="lazy" decoding="async">
+  </a>
+  <figcaption>搬回来的那一提，拆膜之前。它放在桌边的作用不是解渴，是计数。</figcaption>
+</figure>
+
 最后这条很重要。过去我用大水杯，喝了多少全靠回忆，而回忆永远是乐观的。换成一提瓶装水之后，没喝就是没喝，塑料膜里还剩几瓶，骗不了人。把抽象的「多喝水」变成可以用眼睛数的东西——这大概是整套理论唯一算得上方法论的部分。
 
 ## 三、两条定律的分工
