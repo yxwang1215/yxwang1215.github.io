@@ -1,0 +1,28 @@
+/* Neutral header for the anonymous /interview/ pages (replaces the personal masthead). */
+.ivm {
+  position: relative; z-index: 5;
+  background: #fff;
+  border-bottom: 1px solid #e4e6ec;
+}
+.ivm__inner {
+  max-width: 1180px; margin: 0 auto; padding: .55rem 1.2rem;
+  display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap;
+}
+.ivm__brand {
+  display: inline-flex; align-items: center; gap: .5rem;
+  font-weight: 700; font-size: 1rem; color: #20232b; text-decoration: none; letter-spacing: .01em;
+}
+.ivm__brand img { border-radius: 7px; display: block; }
+.ivm__nav { display: flex; gap: .2rem; margin-left: auto; flex-wrap: wrap; }
+.ivm__nav a {
+  color: #6e7380; text-decoration: none; font-size: .9rem;
+  padding: .35rem .75rem; border-radius: 999px; transition: background .15s, color .15s;
+}
+.ivm__nav a:hover { color: #20232b; background: #f2f3f6; }
+.ivm__nav a.is-active { color: #6657c8; background: #eeecff; font-weight: 600; }
+@media (max-width: 560px) {
+  .ivm__inner { gap: .4rem; }
+  .ivm__nav { margin-left: 0; }
+  .ivm__nav a { padding: .3rem .55rem; font-size: .85rem; }
+}
+@media print { .ivm { display: none; } }

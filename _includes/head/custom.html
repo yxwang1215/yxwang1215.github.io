@@ -1,3 +1,6 @@
+{% if anon_page %}
+<link rel="icon" type="image/svg+xml" href="{{ '/assets/img/interview-icon.svg' | relative_url }}">
+{% else %}
 <link rel="icon" href="{{ '/favicon.ico' | relative_url }}?v=20261203-avatar" sizes="any">
 <link rel="icon" type="image/png" sizes="32x32" href="{{ '/images/favicon-32x32.png' | relative_url }}?v=20261203-avatar">
 <link rel="icon" type="image/png" sizes="16x16" href="{{ '/images/favicon-16x16.png' | relative_url }}?v=20261203-avatar">
@@ -7,6 +10,7 @@
 <meta name="msapplication-TileColor" content="#000000">
 <meta name="msapplication-TileImage" content="{{ '/images/mstile-144x144.png?v=M44lzPylqQ' | relative_url }}">
 <meta name="msapplication-config" content="{{ '/images/browserconfig.xml?v=M44lzPylqQ' | relative_url }}">
+{% endif %}
 <meta name="theme-color" content="#ffffff">
 
 <link rel="stylesheet" href="{{ '/assets/css/academicons.css' | relative_url }}">

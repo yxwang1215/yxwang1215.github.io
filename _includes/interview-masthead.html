@@ -1,0 +1,20 @@
+{%- comment -%} Neutral header for /interview/ pages: links only within the interview section. {%- endcomment -%}
+<header class="ivm" role="banner">
+  <div class="ivm__inner">
+    <a class="ivm__brand" href="{{ '/interview/' | relative_url }}">
+      <img src="{{ '/assets/img/interview-icon.svg' | relative_url }}" alt="" width="26" height="26">
+      <span>LLM 面试复习</span>
+    </a>
+    <nav class="ivm__nav" aria-label="面试复习导航">
+      {%- assign ivm_links = "/interview/|手册,/interview/learn/|教程,/interview/oj/|手撕 OJ,/interview/review/|记忆卡片" | split: "," -%}
+      {%- for item in ivm_links -%}
+        {%- assign parts = item | split: "|" -%}
+        {%- assign active = false -%}
+        {%- if parts[0] == '/interview/' -%}
+          {%- if page.url == '/interview/' -%}{%- assign active = true -%}{%- endif -%}
+        {%- elsif page.url contains parts[0] -%}{%- assign active = true -%}{%- endif -%}
+        <a href="{{ parts[0] | relative_url }}"{% if active %} class="is-active" aria-current="page"{% endif %}>{{ parts[1] }}</a>
+      {%- endfor -%}
+    </nav>
+  </div>
+</header>

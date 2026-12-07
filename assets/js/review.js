@@ -397,11 +397,12 @@
       var s = state[c.gid], st = RC.status(s);
       var stTxt = { new: '没学过', learn: '学习中', young: '复习中', mature: '已牢固' }[st];
       var due = s ? (s.due <= now ? '已到期' : RC.fmtIvl(s.due - now) + '后到期') : '';
-      return '<li class="rv-item st-' + st + '"><span class="rv-lv rv-lv--' + esc(c.raw.level) + '">' + esc(c.raw.level) + '</span>' +
-        '<span class="rv-item__dir">' + esc(dirTitle[c.dir]) + '</span>' +
+      return '<li class="rv-item st-' + st + '"><div class="rv-item__main">' +
         '<span class="rv-item__q">' + fmt(c.raw.q) + '</span>' +
-        '<span class="rv-item__co">' + c.cos.map(esc).join(' / ') + '</span>' +
-        '<span class="rv-item__st">' + stTxt + (due ? ' · ' + due : '') + '</span>' +
+        '<span class="rv-item__meta"><span class="rv-lv rv-lv--' + esc(c.raw.level) + '">' + esc(c.raw.level) + '</span>' +
+        '<span>' + esc(dirTitle[c.dir]) + ' · ' + esc(c.topicTitle) + '</span>' +
+        (c.cos.length ? '<span class="rv-item__co">' + c.cos.map(esc).join(' / ') + '</span>' : '') +
+        '<span class="rv-item__st">' + stTxt + (due ? ' · ' + due : '') + '</span></span></div>' +
         '<button type="button" class="rv-btn rv-btn--sm" data-rv-one="' + esc(c.gid) + '">练这张</button></li>';
     }).join('');
   }

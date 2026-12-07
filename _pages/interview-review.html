@@ -7,10 +7,10 @@ author_profile: false
 wide: true
 page_class: "review-page"
 extra_css:
-  - /assets/css/review.css?v=20261206-rv1
+  - /assets/css/review.css?v=20261207-rv2
 extra_js:
-  - /assets/js/review-core.js?v=20261206-rv1
-  - /assets/js/review.js?v=20261206-rv1
+  - /assets/js/review-core.js?v=20261207-rv2
+  - /assets/js/review.js?v=20261207-rv2
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign cards = site.data.interview.cards -%}
@@ -18,24 +18,28 @@ extra_js:
 {%- for did in meta.order -%}{%- if cards[did] -%}{%- assign total = total | plus: cards[did].size -%}{%- endif -%}{%- endfor -%}
 
 <header class="rv-hero">
-  <p class="rv-hero__eyebrow"><a href="{{ '/interview/' | relative_url }}">← 大模型面试复习手册</a> · <a href="{{ '/interview/oj/' | relative_url }}">手撕 OJ</a> · <a href="{{ '/interview/learn/' | relative_url }}">图文教程</a></p>
-  <h1>记忆卡片</h1>
-  <p class="rv-hero__lead">
-    {{ total }} 张卡片，题目来自字节、智谱、MiniMax、月之暗面、DeepSeek、阿里、腾讯、美团等公司的公开面经，每张都标了出处；参考答案是本站自己写的。
-    复习按考试的流程走：先看题默写答案，再对照参考答案逐条勾选答到的要点，最后自评。
-    系统按艾宾浩斯遗忘曲线安排下次复习：答得好，间隔拉长（1 天 → 3 天 → 7 天 → 半个月 → …）；答不上来，10 分钟后再考。
-  </p>
+  <div class="rv-hero__text">
+    <p class="rv-hero__eyebrow">LLM 面试复习 · 记忆卡片</p>
+    <h1>像考试一样复习，<br>按遗忘曲线再考你</h1>
+    <p class="rv-hero__lead">{{ total }} 张卡片，题目来自字节、智谱、MiniMax、月之暗面、DeepSeek、阿里、腾讯、美团等公司的公开面经。每天抽到哪张考哪张：先默写，再对照要点自评，系统据此决定下次什么时候再考。</p>
+    <ol class="rv-flow" aria-label="复习流程">
+      <li><b>1</b>看题默写</li>
+      <li><b>2</b>对照参考答案</li>
+      <li><b>3</b>勾选答到的要点</li>
+      <li><b>4</b>自评，安排下次</li>
+    </ol>
+  </div>
   <div class="rv-stats" aria-live="polite">
-    <span><b data-rv-stat="due">0</b>今天到期</span>
-    <span><b data-rv-stat="new">0</b>今天还可学新卡</span>
-    <span><b data-rv-stat="seen">0</b>已学过</span>
-    <span><b data-rv-stat="mature">0</b>已牢固（间隔 ≥ 21 天）</span>
-    <span><b data-rv-stat="streak">0</b>连续打卡天数</span>
+    <div class="rv-stat rv-stat--due"><b data-rv-stat="due">0</b><span>今天到期</span></div>
+    <div class="rv-stat rv-stat--new"><b data-rv-stat="new">0</b><span>今天可学新卡</span></div>
+    <div class="rv-stat"><b data-rv-stat="seen">0</b><span>已学过</span></div>
+    <div class="rv-stat"><b data-rv-stat="mature">0</b><span>已牢固</span></div>
+    <div class="rv-stat rv-stat--streak"><b data-rv-stat="streak">0</b><span>连续打卡（天）</span></div>
   </div>
 </header>
 
 <section class="rv-setup" aria-labelledby="rv-setup-title">
-  <h2 id="rv-setup-title" class="rv-visually-hidden">选择复习范围</h2>
+  <h2 id="rv-setup-title" class="rv-sec-title">选择复习范围 <small>可多选，选择会记住</small></h2>
   <div class="rv-filter">
     <span class="rv-filter__label">方向</span>
     <div class="rv-chips" role="group" aria-label="按方向筛选" data-rv-group="dir">
@@ -133,7 +137,7 @@ extra_js:
 </section>
 
 <section class="rv-dash" aria-labelledby="rv-dash-title">
-  <h2 id="rv-dash-title">学习记录</h2>
+  <h2 id="rv-dash-title" class="rv-sec-title">学习记录</h2>
   <div class="rv-dash__grid">
     <div class="rv-panel">
       <h3>未来 14 天要复习的卡</h3>
@@ -152,19 +156,55 @@ extra_js:
 </section>
 
 <section class="rv-bank" aria-labelledby="rv-bank-title">
-  <h2 id="rv-bank-title">全部卡片 <small>点“练这张”可以单独抽出来考</small></h2>
-  <input type="search" class="rv-search" placeholder="搜索题目、标签、公司…（如 GRPO、KV cache、智谱）" aria-label="搜索卡片" data-rv-search>
-  <ol class="rv-list" data-rv-list></ol>
+  <details class="rv-bank__box">
+    <summary><h2 id="rv-bank-title" class="rv-sec-title">全部卡片 <small>{{ total }} 张 · 展开后可以搜索，点“练这张”单独抽出来考</small></h2></summary>
+    <input type="search" class="rv-search" placeholder="搜索题目、标签、公司…（如 GRPO、KV cache、智谱）" aria-label="搜索卡片" data-rv-search>
+    <ol class="rv-list" data-rv-list></ol>
+  </details>
 </section>
 
-<section class="rv-about">
-  <h2>记忆模型与题源</h2>
-  <p>每张卡有一个“间隔”I（天），记忆保持率按 R(t) = 0.9<sup>t / I</sup> 随时间衰减：到期那天预测还记得 90%。答“记得”时间隔乘以这张卡的易度系数（初始 2.5），答“模糊”只乘 1.2 并调低易度，答“忘了”回到 10 分钟后重学、间隔减半。新卡第一次答对后要隔 1 天再考，这是遗忘曲线下降最快的一段。</p>
-  <p>要点勾选比例会给出建议评分（&lt;40% 建议“忘了”，40%–75% 建议“模糊”，≥75% 建议“记得”），最终以你自己的选择为准。进度只存在本浏览器，可以在复习手册页用“导出 / 导入学习进度”迁移。</p>
-  <p>题目尽量照录面经原文；原文只是简写（如“微调过拟合”）时，卡片上会把题目补全并给出原话。来源里写着“博客园汇总”“题库”“来源未注明”的，是第三方整理，公司归属没法核实；DeepSeek 的几道题来自一份被汇总者标为“含题库广告”的笔试帖。</p>
-  <ul class="rv-sources">
-    {%- for s in cards.sources -%}<li><a href="{{ s[1].url }}" rel="noopener" target="_blank">{{ s[1].title }}</a></li>{%- endfor -%}
-  </ul>
+<section class="rv-about" aria-labelledby="rv-about-title">
+  <h2 id="rv-about-title" class="rv-sec-title">记忆模型与题源</h2>
+  <div class="rv-about__grid">
+    <article class="rv-info">
+      <h3><span aria-hidden="true">📉</span> 记忆模型</h3>
+      <p>每张卡有一个间隔 I（天），记忆按 R(t) = 0.9<sup>t/I</sup> 衰减，到期那天预计还记得 90%。答“记得”间隔乘以易度（初始 2.5），一直答对时大致是：</p>
+      <ol class="rv-ladder" aria-label="间隔增长示例">
+        <li>1 天</li><li>3 天</li><li>8 天</li><li>20 天</li><li>1.7 个月</li><li>4 个月</li>
+      </ol>
+      <p class="rv-info__fine">答“模糊”间隔只乘 1.2；答“忘了”10 分钟后重学，间隔减半。</p>
+    </article>
+    <article class="rv-info">
+      <h3><span aria-hidden="true">✅</span> 评分规则</h3>
+      <p>按勾选的要点比例给出建议，最后以你自己的选择为准。</p>
+      <div class="rv-scale" aria-label="要点比例与建议评分">
+        <span class="rv-scale__0" style="flex:40">忘了<small>&lt; 40%</small></span>
+        <span class="rv-scale__1" style="flex:35">模糊<small>40–75%</small></span>
+        <span class="rv-scale__2" style="flex:25">记得<small>≥ 75%</small></span>
+      </div>
+      <p class="rv-info__fine">进度只存在本浏览器。换设备时，用复习手册页的“导出 / 导入学习进度”。</p>
+    </article>
+    <article class="rv-info">
+      <h3><span aria-hidden="true">📌</span> 题目来源</h3>
+      <p>题目尽量照录面经原文，原文太简略时会补全，并在卡片上附上原话。参考答案为本站自写。</p>
+      <p class="rv-info__fine">“汇总与题库”类来源的公司归属无法核实；DeepSeek 的几道题来自一份被汇总者标为“含题库广告”的笔试帖。</p>
+    </article>
+  </div>
+
+  <div class="rv-src">
+    {%- assign src_kinds = "亲历面经,汇总与题库,海外题库" | split: "," -%}
+    {%- for kind in src_kinds -%}
+    <div class="rv-src__group">
+      <h3>{{ kind }}</h3>
+      <ul>
+        {%- for s in cards.sources -%}{%- if s[1].kind == kind -%}
+        {%- assign host = s[1].url | split: "/" -%}
+        <li><a href="{{ s[1].url }}" rel="noopener" target="_blank"><span>{{ s[1].title }}</span><small>{{ host[2] | remove: "www." }}</small></a></li>
+        {%- endif -%}{%- endfor -%}
+      </ul>
+    </div>
+    {%- endfor -%}
+  </div>
 </section>
 
 {%- comment -%} Card answers are rendered by Jekyll; the script reads them from these templates. {%- endcomment -%}

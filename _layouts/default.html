@@ -14,6 +14,10 @@
 
 {% assign is_wide_page = page.wide | default: false %}
 
+{% comment %} Interview pages stay anonymous: no name, contacts, avatar or links back to the personal pages. {% endcomment %}
+{% assign url_head = page.url | slice: 0, 11 %}
+{% if url_head == '/interview/' %}{% assign anon_page = true %}{% else %}{% assign anon_page = false %}{% endif %}
+
 {% capture body_class_list %}
   {% if is_journal_page %}journal-shell {{ journal_shell_variant }}{% endif %}
   {% if is_wide_page %} subpage-shell{% endif %}
@@ -76,6 +80,7 @@
     {% endif %}
     <link rel="stylesheet" href="{{ '/assets/css/masthead-typography.css' | relative_url }}?v=20261109-unified-journal-nav-v5">
     <link rel="stylesheet" href="{{ '/assets/css/site-extras.css' | relative_url }}?v=20261206-extras-v3">
+    {% if anon_page %}<link rel="stylesheet" href="{{ '/assets/css/interview-shell.css' | relative_url }}?v=20261207-anon1">{% endif %}
     {% for css in page.extra_css %}<link rel="stylesheet" href="{{ css | relative_url }}">{% endfor %}
     {% for js in page.extra_js %}<script src="{{ js | relative_url }}" defer></script>{% endfor %}
     {% if page.memory_page %}
@@ -86,7 +91,7 @@
   </head>
   <body class="{{ body_class_list | strip }}">
     {% include browser-upgrade.html %}
-    {% include masthead.html %}
+    {% if anon_page %}{% include interview-masthead.html %}{% else %}{% include masthead.html %}{% endif %}
     <div id="main" role="main"{% if is_journal_page %} class="journal-shell__main"{% elsif is_wide_page %} class="wide-shell__main"{% endif %}>
       {% unless is_journal_page or is_wide_page %}
         {% include sidebar.html %}
