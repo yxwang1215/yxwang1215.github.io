@@ -3,6 +3,12 @@
 (function () {
   'use strict';
 
+  // Pages under /interview/ are deliberately anonymous: the terminal still opens,
+  // but without the commands, the prompt and the palette that name who runs the site.
+  var ANON = window.YX_ANON === true;
+  var SHELL_USER = ANON ? 'guest@llm-prep' : 'guest@yxwang';
+  var SHELL_PROMPT = SHELL_USER + ':~$';
+
   var INDEX_URL = '/search.json';
   var indexPromise = null;
   var doc = document;
@@ -225,11 +231,13 @@
   ];
 
   var SITE = window.YX_SITE || {};
+  // Supplied by scripts.html on every page that has an identity; left empty on the
+  // anonymous ones, where these commands are removed anyway.
   var LINKS = {
-    cv: SITE.cv || '/_pdf/yxwang_resume_261109.pdf',
-    github: 'https://github.com/' + (SITE.github || 'yxwang1215'),
-    scholar: SITE.scholar || 'https://scholar.google.com/citations?user=UQgYoZ4AAAAJ&hl=en',
-    email: SITE.email || 'yxwang1215@gmail.com'
+    cv: SITE.cv || '',
+    github: SITE.github ? 'https://github.com/' + SITE.github : '',
+    scholar: SITE.scholar || '',
+    email: SITE.email || ''
   };
   var THEMES = ['default', 'dracula', 'matrix', 'solarized', 'paper'];
   var TERM_THEME_KEY = 'yx-term-theme';
@@ -320,13 +328,13 @@
 
   function buildTerminal() {
     var out = el('div', { 'class': 'yx-term__out', 'aria-live': 'polite' });
-    var prompt = el('span', { 'class': 'yx-term__prompt', text: 'guest@yxwang:~$' });
+    var prompt = el('span', { 'class': 'yx-term__prompt', text: SHELL_PROMPT });
     var input = el('input', { 'class': 'yx-term__input', 'aria-label': '终端输入', autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off' });
     var line = el('label', { 'class': 'yx-term__line' }, [prompt, input]);
     var closeBtn = el('button', { 'class': 'yx-term__close', type: 'button', 'aria-label': '关闭终端', text: '×' });
     var bar = el('div', { 'class': 'yx-term__bar' }, [
       el('span', { 'class': 'yx-term__dots', 'aria-hidden': 'true', html: '<i></i><i></i><i></i>' }),
-      el('span', { 'class': 'yx-term__title', text: 'yxwang — zsh — 80×24' }),
+      el('span', { 'class': 'yx-term__title', text: (ANON ? 'llm-prep' : 'yxwang') + ' — zsh — 80×24' }),
       closeBtn
     ]);
     var body = el('div', { 'class': 'yx-term__body' }, [out, line]);
@@ -362,6 +370,7 @@
     }
     function cols() { return Math.max(30, Math.floor((body.clientWidth - 32) / 8.2)); }
     function openExternal(label, url) {
+      if (!url) { print('not available here', 'is-err'); return; }
       printLink(label + '  ↗', url);
       window.open(url, '_blank', 'noopener');
     }
@@ -409,7 +418,7 @@
       },
       cd: function (args) {
         var target = (args[0] || '').replace(/\/$/, '').replace(/^~\/?/, '').toLowerCase();
-        if (!target || target === '~' || target === '..') { cwd = '~'; prompt.textContent = 'guest@yxwang:~$'; return; }
+        if (!target || target === '~' || target === '..') { cwd = '~'; prompt.textContent = SHELL_PROMPT; return; }
         if (ROUTES[target]) { print('→ ' + ROUTES[target], 'is-dim'); setTimeout(function () { go(ROUTES[target]); }, 260); return; }
         print('cd: no such file or directory: ' + args[0] + '  (try ls)', 'is-err');
       },
@@ -418,7 +427,7 @@
       cat: function (args) {
         var what = (args[0] || '').toLowerCase();
         if (what === 'about' || what === 'about.md') {
-          print('Yuxuan Wang 王宇轩 — incoming Ph.D. student at Peking University (2027).\nEfficient multimodal LLMs, KV-cache compression, and post-training.\nMore: cd about');
+          print(SITE.bio || 'See the About section → cd about');
         } else if (what === 'now' || what === 'now.md') {
           print('See what I am up to right now → cd now');
         } else if (what === 'secrets' || what === 'secrets.txt') {
@@ -444,13 +453,13 @@
       pwd: function () { print('/home/guest'); },
       neofetch: function () {
         print([
-          '   /\\_/\\      guest@yxwang.top',
+          '   /\\_/\\      ' + SHELL_USER + '.top',
           '  ( o.o )     ----------------',
           '   > ^ <      OS: Jekyll on GitHub Pages',
           '  /|   |\\     Host: ' + window.location.host,
           ' (_|   |_)    Shell: yxsh 0.2 · ' + detectOS(),
           '              Research: efficient MLLMs, KV cache',
-          '              Uptime: since 2023 at Xidian',
+          '              Uptime: ' + (SITE.since || 'since you pressed `'),
           '              Pet: 1 shiba (type `pet`)'
         ].join('\n'), 'is-accent');
       },
@@ -522,7 +531,7 @@
         copyText(LINKS.email).then(function () { print('(copied to clipboard)', 'is-dim'); }, function () {});
       },
       cv: function () { openExternal('CV (PDF)', LINKS.cv); },
-      github: function () { openExternal('github.com/' + (SITE.github || 'yxwang1215'), LINKS.github); },
+      github: function () { openExternal('github.com/' + SITE.github, LINKS.github); },
       scholar: function () { openExternal('Google Scholar', LINKS.scholar); },
       share: function () {
         var url = window.location.href.replace(/#terminal$/, '');
@@ -649,6 +658,31 @@
     commands.resume = commands.cv;
     commands.cowsay = commands.shibasay;
 
+    // Anonymous pages: no owner, no index of the personal side of the site.
+    if (ANON) {
+      ['ls', 'dir', 'cd', 'tree', 'open', 'search', 'cat', 'type', 'journal',
+       'whoami', 'contact', 'email', 'cv', 'resume', 'github', 'scholar',
+       'game', 'playground'].forEach(function (name) {
+        delete commands[name];
+        delete MAN[name];
+      });
+      commands.help = function () {
+        print([
+          'Available commands',
+          '  interview | oj     the handbook / the online judge',
+          '  date | fortune | neofetch | nvidia-smi | uname | uptime',
+          '  theme <name>       default dracula matrix solarized paper',
+          '  train | sl | shibasay <text>',
+          '  pet | treat        summon the shiba / give it a treat',
+          '  share              copy the link of this page',
+          '  history | man <command>',
+          '  clear | exit'
+        ].join('\n'));
+        print('psst… try `secrets`', 'is-dim');
+      };
+      commands['?'] = commands.help;
+    }
+
     function find(query, openFirst) {
       if (!query) { print('usage: ' + (openFirst ? 'open' : 'search') + ' <query>', 'is-err'); return; }
       loadIndex().then(function (list) {
@@ -661,7 +695,7 @@
 
     function run(raw) {
       var text = raw.trim();
-      print((cwd === '~' ? 'guest@yxwang:~$ ' : '') + text, 'is-echo');
+      print((cwd === '~' ? SHELL_PROMPT + ' ' : '') + text, 'is-echo');
       if (!text) return;
       stopJob();
       if (history[history.length - 1] !== text) history.push(text);
@@ -704,7 +738,7 @@
       else if ((e.key === 'u' || e.key === 'U') && e.ctrlKey) { e.preventDefault(); input.value = ''; }
       else if ((e.key === 'c' || e.key === 'C') && e.ctrlKey && !e.shiftKey && input.selectionStart === input.selectionEnd && !String(window.getSelection ? window.getSelection() : '')) {
         e.preventDefault();
-        if (!stopJob('^C')) { print('guest@yxwang:~$ ' + input.value + '^C', 'is-echo'); input.value = ''; }
+        if (!stopJob('^C')) { print(SHELL_PROMPT + ' ' + input.value + '^C', 'is-echo'); input.value = ''; }
       }
     });
     closeBtn.addEventListener('click', close);
@@ -920,7 +954,9 @@
   }
 
   doc.addEventListener('keydown', function (e) {
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+    // The palette searches the whole site, personal pages included, so it stays
+    // off where the identity does; the terminal opens everywhere.
+    if (!ANON && (e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
       e.preventDefault();
       if (palette && palette.isOpen()) palette.close(); else openPalette();
       return;
@@ -929,7 +965,7 @@
     if (isBacktick(e)) {
       e.preventDefault();
       if (terminal && terminal.isOpen()) terminal.close(); else openTerminal();
-    } else if (e.key === '/' && !(terminal && terminal.isOpen())) {
+    } else if (!ANON && e.key === '/' && !(terminal && terminal.isOpen())) {
       e.preventDefault();
       openPalette();
     }
@@ -939,7 +975,7 @@
     var trigger = e.target.closest && e.target.closest('[data-yx-open]');
     if (!trigger) return;
     e.preventDefault();
-    if (trigger.getAttribute('data-yx-open') === 'terminal') openTerminal(); else openPalette();
+    if (trigger.getAttribute('data-yx-open') === 'terminal' || ANON) openTerminal(); else openPalette();
   });
 
   /* Sticky offsets: expose the sticky masthead's height (and a page's own sticky

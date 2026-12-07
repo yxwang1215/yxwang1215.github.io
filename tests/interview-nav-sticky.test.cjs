@@ -20,11 +20,11 @@ test('site-extras.css still drives the nav offset from the two sticky variables'
     'if this moved, interview.css and interview.js must follow');
 });
 
-test('interview.js publishes both sticky offsets, since site-extras.js is gated off', () => {
+test('interview.js publishes both sticky offsets itself', () => {
   assert.match(layout, /\{% if anon_page %\}\{% include interview-masthead\.html %\}/,
     'the /interview/ pages use their own masthead');
-  assert.match(read('_includes/scripts.html'), /\{% unless anon_page %\}[\s\S]*site-extras\.js[\s\S]*\{% endunless %\}/,
-    'site-extras.js is gated off there, so its sticky-offset tracker never runs');
+  // site-extras.js also tracks these, but it has been gated off these pages before and
+  // may be again; the handbook must not depend on another script for its own layout.
   assert.match(js, /setProperty\('--yx-subbar-h'/, 'interview.js must publish the toolbar height');
   assert.match(js, /setProperty\('--yx-masthead-h'/, 'interview.js must publish the masthead height');
   assert.match(js, /querySelector\('\.iv-toolbar'\)/, 'the sub-bar is the interview toolbar');

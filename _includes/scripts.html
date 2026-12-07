@@ -1,9 +1,20 @@
 <script src="{{ '/assets/js/main.min.js' | relative_url }}"></script>
 <script src="{{ '/assets/js/site-polish.js' | relative_url }}?v=20261205-journal-period-v2" defer></script>
-{% unless anon_page %}
-<script>window.YX_SITE = { cv: {{ site.author.cv | relative_url | jsonify }}, email: {{ site.author.email | jsonify }}, github: {{ site.author.github | jsonify }}, scholar: {{ site.author.googlescholar | jsonify }} };</script>
-<script src="{{ '/assets/js/site-extras.js' | relative_url }}?v=20261206-extras-v5" defer></script>
-{% endunless %}
+{% if anon_page %}
+<!-- The backtick terminal is site-wide, but these pages carry no identity: no
+     YX_SITE, and YX_ANON drops the commands and the palette that would reveal it. -->
+<script>window.YX_ANON = true;</script>
+{% else %}
+<script>window.YX_SITE = {
+  cv: {{ site.author.cv | relative_url | jsonify }},
+  email: {{ site.author.email | jsonify }},
+  github: {{ site.author.github | jsonify }},
+  scholar: {{ site.author.googlescholar | jsonify }},
+  bio: "Yuxuan Wang \u738b\u5b87\u8f69 — incoming Ph.D. student at Peking University (2027).\nEfficient multimodal LLMs, KV-cache compression, and post-training.\nMore: cd about",
+  since: "since 2023 at Xidian"
+};</script>
+{% endif %}
+<script src="{{ '/assets/js/site-extras.js' | relative_url }}?v=20261207-extras-v6" defer></script>
 
 <!-- Visit counts. Counts every page; the numbers are only shown on /stats/.
      busuanzi is a free public counter: no account, no cookie, no per-visitor data. -->
