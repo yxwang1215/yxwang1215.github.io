@@ -389,14 +389,19 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-card[data-iv-card="strategy"]    { --card-bg: #f7edde; --card-line: #e5d4ba; --card-ink: #7f6031; --card-ink-2: #b08b4e; }
 
 /* Nav: sits just below the sticky toolbar; the "目录" title and the open direction's name stay
-   pinned while the panel scrolls (2026-12-07). --iv-bar-h is measured by interview.js. */
+   pinned while the panel scrolls. The offset below the toolbar comes from --yx-subbar-h,
+   which interview.js publishes (2026-12-07). */
 .iv-nav {
   --nav-title-h: 2.1rem; --nav-bg: #f7f8fa;
-  top: calc(var(--iv-bar-h, 6rem) + .5rem);
-  max-height: calc(100vh - var(--iv-bar-h, 6rem) - 1.2rem);
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
+}
+/* Same shape as the rule in site-extras.css, but with a toolbar fallback that clears a one-row
+   toolbar if the measurement never arrives. Matches its specificity and wins by load order. */
+body .iv-nav {
+  top: calc(var(--yx-masthead-h, 0px) + var(--yx-subbar-h, 4.6rem) + .8rem);
+  max-height: calc(100vh - var(--yx-masthead-h, 0px) - var(--yx-subbar-h, 4.6rem) - 1.6rem);
 }
 .iv-nav__title {
   position: sticky; top: 0; z-index: 3;

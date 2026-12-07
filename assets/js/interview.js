@@ -358,23 +358,31 @@
   var override = {};          // dir id → true/false, cleared when the active direction changes
   var activeKey = null, pinned = null;
   var nav = document.querySelector('.iv-nav');
-  // The nav sticks just below the sticky toolbar. The toolbar's height changes when it wraps,
-  // when the web font swaps in and when the page is zoomed, so re-measure on every scroll frame
-  // too: that is exactly when a stale value would hide the nav's header behind the toolbar.
+  // site-extras.css offsets the side nav and the anchor scroll margins by --yx-masthead-h and
+  // --yx-subbar-h. site-extras.js publishes those, but it is not loaded on the anonymous
+  // /interview/ pages, so set them here as well — otherwise the toolbar height reads as 0 and
+  // the nav slides under the toolbar. Re-measure on every scroll frame too: a font swap, a
+  // wrapped toolbar or page zoom changes the height, and that is when a stale value shows.
   var toolbar = document.querySelector('.iv-toolbar');
-  var barH = -1;
-  function syncBarHeight() {
-    if (!toolbar) return;
-    var h = Math.ceil(toolbar.getBoundingClientRect().height);
-    if (h && h !== barH) {
-      barH = h;
-      document.documentElement.style.setProperty('--iv-bar-h', h + 'px');
-    }
+  var pageHead = document.querySelector('.masthead, .ivm');
+  var lastOffsets = '';
+  function stickyHeight(node) {
+    if (!node) return 0;
+    var pos = window.getComputedStyle(node).position;
+    return pos === 'sticky' || pos === 'fixed' ? Math.round(node.getBoundingClientRect().height) : 0;
   }
-  syncBarHeight();
-  window.addEventListener('resize', syncBarHeight);
-  if (window.ResizeObserver && toolbar) new ResizeObserver(syncBarHeight).observe(toolbar);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncBarHeight);
+  function syncStickyOffsets() {
+    var head = stickyHeight(pageHead), sub = stickyHeight(toolbar);
+    var k = head + '|' + sub;
+    if (k === lastOffsets) return;
+    lastOffsets = k;
+    document.documentElement.style.setProperty('--yx-masthead-h', head + 'px');
+    document.documentElement.style.setProperty('--yx-subbar-h', sub + 'px');
+  }
+  syncStickyOffsets();
+  window.addEventListener('resize', syncStickyOffsets);
+  if (window.ResizeObserver && toolbar) new ResizeObserver(syncStickyOffsets).observe(toolbar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncStickyOffsets);
   var navDirs = $$('[data-iv-nav-li]');
 
   // Deeper nav levels: under each direction's "知识树" entry, every level of the tree
@@ -530,7 +538,7 @@
   }
 
   var ticking = false;
-  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; syncBarHeight(); spy(); }); } }
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; syncStickyOffsets(); spy(); }); } }
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   ['wheel', 'touchmove', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { pinned = null; }, { passive: true }); });
