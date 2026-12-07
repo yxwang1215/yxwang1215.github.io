@@ -101,7 +101,7 @@ directories:
     url: "/playground/"
     action: "进入 Playground"
     description: "可以上手玩的研究演示、小游戏，以及藏在全站的终端。"
-    keywords: "lab playground game 游戏 小游戏 token pruning 剪枝 kv cache gpu 排队 queue terminal 终端 彩蛋 now 近况 柴犬"
+    keywords: "lab playground game 游戏 小游戏 token pruning 剪枝 kv cache gpu 排队 queue terminal 终端 彩蛋 now 近况 柴犬 stats 统计 访问量 浏览量 计数 访客 来源 位置 不蒜子 counter visitors"
     items:
       - title: "Token Pruning Playground"
         description: "拖动保留率，看视觉 token 怎么被剪、KV cache 省多少"
@@ -115,6 +115,9 @@ directories:
       - title: "终端彩蛋"
         description: "任意页面按 ` 打开，输入 help"
         url: "/#terminal"
+      - title: "站点统计"
+        description: "全站访问量、访客数，以及你这次是从哪里连上来的"
+        url: "/stats/"
 
   - id: interview
     title: "大模型面试手册"

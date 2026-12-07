@@ -1,0 +1,102 @@
+/* /stats/ — visit counts (busuanzi) and the visitor's own rough location. */
+.stats-page .page__content { font-size: 1rem; }
+
+.st {
+  --st-ink: #20232b;
+  --st-muted: #6b7280;
+  --st-line: #e6e8ee;
+  --st-soft: #f5f6f9;
+  max-width: 62rem;
+  margin: 0 auto;
+  color: var(--st-ink);
+}
+
+/* Hero ------------------------------------------------------------------ */
+.st__hero { margin: .4rem 0 1.6rem; }
+.st__eyebrow {
+  margin: 0 0 .35rem;
+  font-size: .76rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: #8b8f9c;
+}
+.st__hero h1 { margin: 0 0 .5rem; font-size: 1.9rem; line-height: 1.2; }
+.st__lede { margin: 0; max-width: 42rem; color: var(--st-muted); line-height: 1.7; }
+
+/* Count tiles ----------------------------------------------------------- */
+.st__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: .8rem;
+  margin-bottom: 1.1rem;
+}
+.st-tile {
+  --tile-ink: #3b5bdb;
+  --tile-bg: #eef2ff;
+  --tile-line: #d3ddfb;
+  display: grid;
+  gap: .3rem;
+  padding: 1.1rem 1.2rem 1rem;
+  border: 1px solid var(--tile-line);
+  border-radius: 16px;
+  background: var(--tile-bg);
+}
+.st-tile--uv   { --tile-ink: #0f8056; --tile-bg: #e6f7ef; --tile-line: #bfe6d3; }
+.st-tile--page { --tile-ink: #b35f00; --tile-bg: #fff2e0; --tile-line: #f6d9ae; }
+
+.st-tile__label { font-size: .82rem; font-weight: 600; color: var(--tile-ink); opacity: .9; }
+.st-tile__num {
+  font-size: 2.1rem; font-weight: 800; line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--tile-ink);
+  min-height: 2.4rem;
+  display: flex; align-items: center;
+}
+.st-tile__unit { font-size: .8rem; color: var(--st-muted); }
+.st-tile__num.is-missing { font-size: .92rem; font-weight: 600; opacity: .7; }
+
+/* Three dots while the counter is still loading. */
+.st-tile__dots { display: inline-flex; gap: .26rem; align-items: center; height: 2.1rem; }
+.st-tile__dots i {
+  width: .42rem; height: .42rem; border-radius: 50%;
+  background: currentColor; opacity: .25;
+  animation: st-pulse 1.1s ease-in-out infinite;
+}
+.st-tile__dots i:nth-child(2) { animation-delay: .16s; }
+.st-tile__dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes st-pulse { 0%, 100% { opacity: .2; } 50% { opacity: .8; } }
+@media (prefers-reduced-motion: reduce) { .st-tile__dots i { animation: none; } }
+
+/* Visitor location ------------------------------------------------------ */
+.st-geo {
+  display: flex; gap: 1rem; align-items: flex-start;
+  padding: 1.05rem 1.2rem;
+  border: 1px solid var(--st-line);
+  border-radius: 16px;
+  background: #fff;
+  margin-bottom: 2rem;
+}
+.st-geo__flag { font-size: 1.9rem; line-height: 1; flex: none; }
+.st-geo__body { min-width: 0; }
+.st-geo__line { margin: 0 0 .3rem; font-size: 1.05rem; font-weight: 600; }
+.st-geo__hint { margin: 0; font-size: .8rem; color: var(--st-muted); line-height: 1.6; }
+
+/* Notes ----------------------------------------------------------------- */
+.st-note h2 { font-size: 1.05rem; margin: 0 0 .8rem; }
+.st-note__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: .8rem;
+}
+.st-note__grid article {
+  padding: .95rem 1.1rem;
+  border: 1px solid var(--st-line);
+  border-radius: 14px;
+  background: var(--st-soft);
+}
+.st-note__grid h3 { margin: 0 0 .4rem; font-size: .88rem; font-weight: 700; }
+.st-note__grid p { margin: 0; font-size: .85rem; line-height: 1.75; color: #4b5563; }
+.st-note__grid a { text-decoration: underline; text-underline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .st__hero h1 { font-size: 1.55rem; }
+  .st-tile__num { font-size: 1.8rem; }
+}
