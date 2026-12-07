@@ -8,7 +8,7 @@ page_class: "stats-page"
 extra_css:
   - /assets/css/stats.css?v=20261207-st-v3
 extra_js:
-  - /assets/js/stats.js?v=20261207-st-v3
+  - /assets/js/stats.js?v=20261207-st-v4
 ---
 
 <div class="st" lang="zh-CN">
@@ -62,14 +62,14 @@ extra_js:
   <section class="st-ch" aria-labelledby="st-ch-map">
     <div class="st-ch__head">
       <h2 id="st-ch-map">访客分布</h2>
-      <span class="st-ch__src">MapMyVisitors · 只记这一页</span>
+      <span class="st-ch__src">MapMyVisitors · 全站，每人每天一次</span>
     </div>
 
     <div class="st-map__frame">
       <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src | escape }}"></script>
       <noscript><p class="st-map__fallback">地图需要 JavaScript 才能显示。</p></noscript>
     </div>
-    <p class="st-ch__note">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}每个点是一次访问的大致位置。这个渠道只在本页加载，所以它的总数远小于上面的全站访问量。{% endif %}</p>
+    <p class="st-ch__note">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}每个点是一位访客的大致位置。同一个浏览器每天只记一次，所以连看十页也只算一位访客——这就是它比上面的浏览次数小得多的原因。{% endif %}</p>
   </section>
   {%- endif -%}
 

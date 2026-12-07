@@ -13,5 +13,11 @@
 # made to any third party, and the rest of /stats/ works as before.
 visitor_map:
   src: "https://mapmyvisitors.com/map.js?d=1aiymEDqE0gY4RhGlSPh80LBr5uF8oPkp7ImCW3B_Nw&cl=ffffff&w=a"
+  # Counting on every other page. MapMyVisitors offers the same widget as a plain
+  # image for platforms without JavaScript; fetching it registers the visit. The
+  # response is sent no-store, so every page view is a fresh request and counts.
+  # Loading this instead of map.js keeps jQuery (which map.js pulls in) off the
+  # rest of the site. Empty = only /stats/ is counted by this channel.
+  beacon_src: "https://mapmyvisitors.com/map.png?d=1aiymEDqE0gY4RhGlSPh80LBr5uF8oPkp7ImCW3B_Nw&cl=ffffff"
   # Shown under the map. Leave empty for the default wording.
   caption: ""

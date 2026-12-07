@@ -9,4 +9,26 @@
      busuanzi is a free public counter: no account, no cookie, no per-visitor data. -->
 <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
 
+{%- assign vmap = site.data.stats.visitor_map -%}
+{%- if vmap and vmap.beacon_src != blank and page.url != '/stats/' -%}
+<!-- Visitor map counting. /stats/ runs the full widget and renders the map; every
+     other page only needs the visit registered, which fetching this image does
+     (it is sent no-store, so each request counts). Fire it once a day per browser:
+     reading ten pages is one visitor, not ten. /stats/ writes the same key, so a
+     visit that started there is not counted again while browsing on. -->
+<script>
+  (function () {
+    var src = {{ vmap.beacon_src | jsonify }};
+    var key = 'yx-map-day-v1';
+    var d = new Date();
+    var day = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    try {
+      if (localStorage.getItem(key) === day) return;   // already counted today
+      localStorage.setItem(key, day);
+    } catch (e) { /* no storage: count this view rather than lose the visit */ }
+    new Image().src = src;
+  })();
+</script>
+{%- endif %}
+
 {% include analytics.html %}

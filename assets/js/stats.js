@@ -208,7 +208,16 @@
       .catch(function () { locate(i + 1); });
   }
 
+  // The map widget on this page registers the visit by itself. Write the same day
+  // key the site-wide beacon checks, so browsing on from here is not counted twice.
+  function markMapCounted() {
+    try {
+      if (document.getElementById('mapmyvisitors')) localStorage.setItem('yx-map-day-v1', today());
+    } catch (e) { /* ignore */ }
+  }
+
   function start() {
+    markMapCounted();
     watchCounters();
 
     // One lookup a day: show the cached answer and make no request at all.
