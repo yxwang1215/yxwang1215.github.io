@@ -507,7 +507,8 @@
   function keepVisible(a) {
     if (!a || !nav || nav.scrollHeight <= nav.clientHeight) return;
     var n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
-    if (r.top < n.top + 40) nav.scrollTop -= n.top + 40 - r.top;
+    // 72px clears the pinned "目录" title and direction name.
+    if (r.top < n.top + 72) nav.scrollTop -= n.top + 72 - r.top;
     else if (r.bottom > n.bottom - 40) nav.scrollTop += r.bottom - n.bottom + 40;
   }
 

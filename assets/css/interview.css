@@ -362,3 +362,13 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-card[data-iv-card="frontier"]    { --card-bg: #fff3ef; --card-line: #f7d6cb; --card-ink: #cc4b25; }
 .iv-card[data-iv-card="coding"]      { --card-bg: #f0f5fb; --card-line: #d2dfef; --card-ink: #33618f; }
 .iv-card[data-iv-card="strategy"]    { --card-bg: #faf5ee; --card-line: #eadfcd; --card-ink: #8a6a3a; }
+
+/* Nav: keep the "目录" title and the open direction's name pinned while the panel scrolls (2026-12-07). */
+.iv-nav { --nav-title-h: 2rem; }
+.iv-nav__title { position: sticky; top: 0; z-index: 3; height: var(--nav-title-h); margin: 0 0 .3rem; background: #fff; }
+.iv-nav__dir { display: grid; grid-template-columns: 1rem minmax(0, 1fr); padding-left: 0; }
+.iv-nav__dir > .iv-nav__toggle { position: sticky; left: auto; top: calc(var(--nav-title-h) + .22rem); align-self: start; margin-top: .22rem; z-index: 2; background: #fff; }
+.iv-nav__dir > a { position: sticky; top: var(--nav-title-h); z-index: 2; background: #fff; }
+.iv-nav__dir.is-open > a { box-shadow: 0 6px 6px -6px rgba(32, 35, 43, .12); }
+.iv-nav__dir > ol { grid-column: 2; }
+.iv-nav__dir > .iv-nav__toggle:hover { background: var(--iv-soft); }
