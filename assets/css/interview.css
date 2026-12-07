@@ -348,20 +348,45 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-hero__tools { flex-basis: 100%; display: flex; flex-wrap: nowrap; gap: .5rem; }
 @media (max-width: 640px) { .iv-hero__tools { flex-wrap: wrap; } }
 
-/* Overview cards: a light tint per direction. */
-.iv-card { --card-bg: #fff; --card-line: var(--iv-line); --card-ink: var(--iv-accent); background: var(--card-bg); border-color: var(--card-line); }
-.iv-card .iv-card__icon { color: var(--card-ink); }
-.iv-card:hover { border-color: var(--card-ink); }
-.iv-card[data-iv-card="foundations"] { --card-bg: #f1f4ff; --card-line: #d6defc; --card-ink: #3b5bdb; }
-.iv-card[data-iv-card="pretrain"]    { --card-bg: #eefaf4; --card-line: #c9ebd9; --card-ink: #1f8a5b; }
-.iv-card[data-iv-card="posttrain"]   { --card-bg: #f4f1ff; --card-line: #ddd6fb; --card-ink: #6657c8; }
-.iv-card[data-iv-card="infra"]       { --card-bg: #fff6ea; --card-line: #f5dfbd; --card-ink: #c46a00; }
-.iv-card[data-iv-card="inference"]   { --card-bg: #eaf8fa; --card-line: #c4e8ee; --card-ink: #0e8597; }
-.iv-card[data-iv-card="multimodal"]  { --card-bg: #fff0f5; --card-line: #f6d0de; --card-ink: #c23b6c; }
-.iv-card[data-iv-card="agent"]       { --card-bg: #f3f9ea; --card-line: #d9ebc2; --card-ink: #5c8a14; }
-.iv-card[data-iv-card="frontier"]    { --card-bg: #fff3ef; --card-line: #f7d6cb; --card-ink: #cc4b25; }
-.iv-card[data-iv-card="coding"]      { --card-bg: #f0f5fb; --card-line: #d2dfef; --card-ink: #33618f; }
-.iv-card[data-iv-card="strategy"]    { --card-bg: #faf5ee; --card-line: #eadfcd; --card-ink: #8a6a3a; }
+/* Overview cards: each direction carries its own colour — a saturated icon tile on a light
+   tinted card, with the progress bar in the same hue (2026-12-07). */
+.iv-card {
+  --card-bg: #fff; --card-line: var(--iv-line); --card-ink: var(--iv-accent); --card-ink-2: var(--iv-accent);
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "icon title" "meta meta" "bar bar";
+  align-items: center;
+  column-gap: .6rem;
+  row-gap: .5rem;
+  padding: .8rem .9rem .75rem;
+  background: var(--card-bg);
+  border-color: var(--card-line);
+}
+.iv-card__icon {
+  grid-area: icon;
+  width: 2.15rem; height: 2.15rem;
+  display: grid; place-items: center;
+  border-radius: 11px;
+  font-size: .95rem; line-height: 1;
+  color: #fff;
+  background: linear-gradient(140deg, var(--card-ink), var(--card-ink-2));
+  box-shadow: 0 2px 6px -1px color-mix(in srgb, var(--card-ink) 45%, transparent);
+}
+.iv-card__title { grid-area: title; color: var(--card-ink); line-height: 1.25; }
+.iv-card__title small { color: var(--iv-muted); opacity: .85; margin-top: .1rem; }
+.iv-card__meta { grid-area: meta; }
+.iv-card__bar { grid-area: bar; height: 5px; background: color-mix(in srgb, var(--card-ink) 16%, #fff); }
+.iv-card__bar i { background: linear-gradient(90deg, var(--card-ink), var(--card-ink-2)); }
+.iv-card:hover { border-color: var(--card-ink); box-shadow: 0 10px 26px -8px color-mix(in srgb, var(--card-ink) 50%, transparent); }
+.iv-card[data-iv-card="foundations"] { --card-bg: #e7edff; --card-line: #c6d4fb; --card-ink: #2f53c9; --card-ink-2: #5b7df0; }
+.iv-card[data-iv-card="pretrain"]    { --card-bg: #ddf5e9; --card-line: #b4e2c9; --card-ink: #0f8056; --card-ink-2: #2bb07c; }
+.iv-card[data-iv-card="posttrain"]   { --card-bg: #ece6ff; --card-line: #d0c5fa; --card-ink: #5a49c0; --card-ink-2: #8d78ee; }
+.iv-card[data-iv-card="infra"]       { --card-bg: #ffeed7; --card-line: #f6d5a6; --card-ink: #b35f00; --card-ink-2: #ef962b; }
+.iv-card[data-iv-card="inference"]   { --card-bg: #ddf2f6; --card-line: #b2dfe8; --card-ink: #0b7a8c; --card-ink-2: #22a7bb; }
+.iv-card[data-iv-card="multimodal"]  { --card-bg: #ffe5ef; --card-line: #f8c3d6; --card-ink: #bd3564; --card-ink-2: #ec6b96; }
+.iv-card[data-iv-card="agent"]       { --card-bg: #ecf6da; --card-line: #d2e7b2; --card-ink: #547f0f; --card-ink-2: #8bb93a; }
+.iv-card[data-iv-card="frontier"]    { --card-bg: #ffe9e1; --card-line: #f8cbbc; --card-ink: #c2441e; --card-ink-2: #ee7f54; }
+.iv-card[data-iv-card="coding"]      { --card-bg: #e5eef9; --card-line: #c3d6ec; --card-ink: #2d5a86; --card-ink-2: #5287b8; }
+.iv-card[data-iv-card="strategy"]    { --card-bg: #f7edde; --card-line: #e5d4ba; --card-ink: #7f6031; --card-ink-2: #b08b4e; }
 
 /* Nav: sits just below the sticky toolbar; the "目录" title and the open direction's name stay
    pinned while the panel scrolls (2026-12-07). --iv-bar-h is measured by interview.js. */

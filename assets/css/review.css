@@ -276,25 +276,25 @@
   .rv-scope { margin-left: 0; }
 }
 
-/* Direction chips: the same light tints as the handbook's overview cards. */
-[data-rv-group="dir"] .rv-chip[data-rv-val="foundations"] { background: #f1f4ff; border-color: #d6defc; color: #3b5bdb; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="foundations"].is-on { background: #3b5bdb; border-color: #3b5bdb; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="pretrain"] { background: #eefaf4; border-color: #c9ebd9; color: #1f8a5b; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="pretrain"].is-on { background: #1f8a5b; border-color: #1f8a5b; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="posttrain"] { background: #f4f1ff; border-color: #ddd6fb; color: #6657c8; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="posttrain"].is-on { background: #6657c8; border-color: #6657c8; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="infra"] { background: #fff6ea; border-color: #f5dfbd; color: #c46a00; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="infra"].is-on { background: #c46a00; border-color: #c46a00; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="inference"] { background: #eaf8fa; border-color: #c4e8ee; color: #0e8597; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="inference"].is-on { background: #0e8597; border-color: #0e8597; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="multimodal"] { background: #fff0f5; border-color: #f6d0de; color: #c23b6c; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="multimodal"].is-on { background: #c23b6c; border-color: #c23b6c; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="agent"] { background: #f3f9ea; border-color: #d9ebc2; color: #5c8a14; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="agent"].is-on { background: #5c8a14; border-color: #5c8a14; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="frontier"] { background: #fff3ef; border-color: #f7d6cb; color: #cc4b25; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="frontier"].is-on { background: #cc4b25; border-color: #cc4b25; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="coding"] { background: #f0f5fb; border-color: #d2dfef; color: #33618f; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="coding"].is-on { background: #33618f; border-color: #33618f; color: #fff; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="strategy"] { background: #faf5ee; border-color: #eadfcd; color: #8a6a3a; }
-[data-rv-group="dir"] .rv-chip[data-rv-val="strategy"].is-on { background: #8a6a3a; border-color: #8a6a3a; color: #fff; }
+/* Direction chips: the same colours as the handbook's overview cards (2026-12-07). */
+[data-rv-group="dir"] .rv-chip[data-rv-val="foundations"] { background: #e7edff; border-color: #c6d4fb; color: #2f53c9; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="foundations"].is-on { background: #2f53c9; border-color: #2f53c9; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="pretrain"] { background: #ddf5e9; border-color: #b4e2c9; color: #0f8056; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="pretrain"].is-on { background: #0f8056; border-color: #0f8056; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="posttrain"] { background: #ece6ff; border-color: #d0c5fa; color: #5a49c0; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="posttrain"].is-on { background: #5a49c0; border-color: #5a49c0; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="infra"] { background: #ffeed7; border-color: #f6d5a6; color: #b35f00; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="infra"].is-on { background: #b35f00; border-color: #b35f00; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="inference"] { background: #ddf2f6; border-color: #b2dfe8; color: #0b7a8c; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="inference"].is-on { background: #0b7a8c; border-color: #0b7a8c; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="multimodal"] { background: #ffe5ef; border-color: #f8c3d6; color: #bd3564; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="multimodal"].is-on { background: #bd3564; border-color: #bd3564; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="agent"] { background: #ecf6da; border-color: #d2e7b2; color: #547f0f; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="agent"].is-on { background: #547f0f; border-color: #547f0f; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="frontier"] { background: #ffe9e1; border-color: #f8cbbc; color: #c2441e; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="frontier"].is-on { background: #c2441e; border-color: #c2441e; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="coding"] { background: #e5eef9; border-color: #c3d6ec; color: #2d5a86; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="coding"].is-on { background: #2d5a86; border-color: #2d5a86; color: #fff; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="strategy"] { background: #f7edde; border-color: #e5d4ba; color: #7f6031; }
+[data-rv-group="dir"] .rv-chip[data-rv-val="strategy"].is-on { background: #7f6031; border-color: #7f6031; color: #fff; }
 [data-rv-group="dir"] .rv-chip[data-rv-val]:not([data-rv-val="all"]) small { color: inherit; opacity: .7; }
