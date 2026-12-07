@@ -12,6 +12,6 @@
 # Leave src empty and the map section is not rendered at all — no request is
 # made to any third party, and the rest of /stats/ works as before.
 visitor_map:
-  src: ""
+  src: "https://mapmyvisitors.com/map.js?d=1aiymEDqE0gY4RhGlSPh80LBr5uF8oPkp7ImCW3B_Nw&cl=ffffff&w=a"
   # Shown under the map. Leave empty for the default wording.
   caption: ""

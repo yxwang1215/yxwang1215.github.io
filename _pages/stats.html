@@ -61,7 +61,7 @@ extra_js:
   <section class="st-map" aria-label="访客分布地图">
     <h2>访客分布</h2>
     <div class="st-map__frame">
-      <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src }}"></script>
+      <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src | escape }}"></script>
       <noscript><p class="st-map__fallback">地图需要 JavaScript 才能显示。</p></noscript>
     </div>
     <p class="st-map__hint">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}地图由 MapMyVisitors 绘制，每个点是一次访问的大致位置，从接入当天开始累计。{% endif %}</p>
