@@ -358,14 +358,23 @@
   var override = {};          // dir id → true/false, cleared when the active direction changes
   var activeKey = null, pinned = null;
   var nav = document.querySelector('.iv-nav');
-  // The nav sticks just below the sticky toolbar, whose height changes when it wraps.
-  var bar = document.querySelector('.iv-toolbar');
+  // The nav sticks just below the sticky toolbar. The toolbar's height changes when it wraps,
+  // when the web font swaps in and when the page is zoomed, so re-measure on every scroll frame
+  // too: that is exactly when a stale value would hide the nav's header behind the toolbar.
+  var toolbar = document.querySelector('.iv-toolbar');
+  var barH = -1;
   function syncBarHeight() {
-    if (bar) document.documentElement.style.setProperty('--iv-bar-h', Math.ceil(bar.getBoundingClientRect().height) + 'px');
+    if (!toolbar) return;
+    var h = Math.ceil(toolbar.getBoundingClientRect().height);
+    if (h && h !== barH) {
+      barH = h;
+      document.documentElement.style.setProperty('--iv-bar-h', h + 'px');
+    }
   }
   syncBarHeight();
   window.addEventListener('resize', syncBarHeight);
-  if (window.ResizeObserver && bar) new ResizeObserver(syncBarHeight).observe(bar);
+  if (window.ResizeObserver && toolbar) new ResizeObserver(syncBarHeight).observe(toolbar);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncBarHeight);
   var navDirs = $$('[data-iv-nav-li]');
 
   // Deeper nav levels: under each direction's "知识树" entry, every level of the tree
@@ -521,7 +530,7 @@
   }
 
   var ticking = false;
-  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; spy(); }); } }
+  function onScroll() { if (!ticking) { ticking = true; requestAnimationFrame(function () { ticking = false; syncBarHeight(); spy(); }); } }
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('resize', onScroll);
   ['wheel', 'touchmove', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { pinned = null; }, { passive: true }); });

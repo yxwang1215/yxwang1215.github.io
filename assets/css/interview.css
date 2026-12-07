@@ -390,8 +390,20 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 
 /* Nav: sits just below the sticky toolbar; the "目录" title and the open direction's name stay
    pinned while the panel scrolls (2026-12-07). --iv-bar-h is measured by interview.js. */
-.iv-nav { --nav-title-h: 2rem; --nav-bg: #f7f8fa; top: calc(var(--iv-bar-h, 4.4rem) + .6rem); max-height: calc(100vh - var(--iv-bar-h, 4.4rem) - 1.4rem); }
-.iv-nav__title { position: sticky; top: 0; z-index: 3; height: var(--nav-title-h); margin: 0 0 .3rem; background: var(--nav-bg); }
+.iv-nav {
+  --nav-title-h: 2.1rem; --nav-bg: #f7f8fa;
+  top: calc(var(--iv-bar-h, 6rem) + .5rem);
+  max-height: calc(100vh - var(--iv-bar-h, 6rem) - 1.2rem);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+.iv-nav__title {
+  position: sticky; top: 0; z-index: 3;
+  height: var(--nav-title-h); margin: 0 0 .35rem;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--iv-line);
+}
 .iv-nav__dir { display: grid; grid-template-columns: 1rem minmax(0, 1fr); padding-left: 0; }
 .iv-nav__dir > .iv-nav__toggle { position: sticky; left: auto; top: calc(var(--nav-title-h) + .22rem); align-self: start; margin-top: .22rem; z-index: 2; }
 .iv-nav__dir > a { position: sticky; top: var(--nav-title-h); z-index: 2; }
