@@ -358,6 +358,14 @@
   var override = {};          // dir id → true/false, cleared when the active direction changes
   var activeKey = null, pinned = null;
   var nav = document.querySelector('.iv-nav');
+  // The nav sticks just below the sticky toolbar, whose height changes when it wraps.
+  var bar = document.querySelector('.iv-toolbar');
+  function syncBarHeight() {
+    if (bar) document.documentElement.style.setProperty('--iv-bar-h', Math.ceil(bar.getBoundingClientRect().height) + 'px');
+  }
+  syncBarHeight();
+  window.addEventListener('resize', syncBarHeight);
+  if (window.ResizeObserver && bar) new ResizeObserver(syncBarHeight).observe(bar);
   var navDirs = $$('[data-iv-nav-li]');
 
   // Deeper nav levels: under each direction's "知识树" entry, every level of the tree
