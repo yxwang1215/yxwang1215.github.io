@@ -1,0 +1,637 @@
+# Knowledge cards: Transformer foundations.
+# Fields: id, topic (a topic id of _data/interview/foundations.yml), level (基础/进阶/深挖), tags,
+# q (the question, verbatim from the source where the source gives one), orig (the source's own
+# shorthand when q expands it), from (company as the source attributes it), ref (key in sources.yml),
+# hint (a nudge shown on request), a (reference answer, markdown), keys (the points a full answer hits).
+
+- id: attn-scale
+  topic: attention
+  level: 基础
+  tags: [Attention]
+  q: 讲讲 Attention 的本质，为什么点积之后要除以根号 d_k？
+  from: 高频题（面灵AI 样例题）
+  ref: M
+  hint: 假设 q、k 各分量独立、均值 0、方差 1，点积的方差是多少？softmax 输入方差大会怎样？
+  a: |
+    **本质**：每个位置用 query 去和所有 key 算相似度，softmax 成权重后对 value 加权求和，即“按内容寻址的软查表”：`Attention(Q,K,V) = softmax(QKᵀ/√d_k) V`。
+
+    **为什么除 √d_k**：
+    - 设 q、k 各分量独立、均值 0、方差 1，则 `q·k = Σ q_i k_i` 的方差为 `d_k`，标准差 `√d_k`。d_k=128 时分数的标准差约 11。
+    - softmax 输入的尺度太大时输出接近 one-hot，雅可比 `diag(p) − ppᵀ` 几乎为 0，梯度消失，训练变慢甚至不收敛。
+    - 除以 √d_k 把方差拉回 1，让 softmax 处在梯度正常的区间。
+    - 追问“为什么不除 d_k”：那会把方差压到 1/d_k，分布过于平坦，同样损失区分度。
+  keys:
+    - 公式 softmax(QKᵀ/√d_k)V，按内容加权求和
+    - 点积方差为 d_k
+    - 方差大导致 softmax 饱和接近 one-hot
+    - 饱和时梯度趋近 0
+    - 缩放后方差恢复为 1
+
+- id: attn-evolution
+  topic: attention
+  level: 进阶
+  tags: [Attention, KV Cache, MLA, GQA]
+  q: Attention 从 MHA 到 MQA / GQA / MLA 的演进脉络是什么？每一步在省什么？
+  from: 未注明公司
+  ref: M
+  hint: 它们训练成本差不多，差的是推理时每个 token 要缓存多少字节。
+  a: |
+    主线是**减小推理时 KV cache**（decode 是访存瓶颈，KV cache 大小决定并发和长上下文能力）：
+
+    | 方案 | 每层每 token 缓存 | 代价 |
+    |---|---|---|
+    | MHA | `2·H·d_h` | 基线 |
+    | MQA | `2·d_h`（所有头共用 1 组 KV） | 缩小 H 倍，质量有损、训练不稳 |
+    | GQA | `2·G·d_h`（H 个 Q 头分 G 组） | 折中；Llama 2-70B 起成标配，可由 MHA 均值池化 KV 头后少量继续训练得到 |
+    | MLA | `d_c + d_h^R`（低秩潜向量 + 解耦 RoPE key） | DeepSeek-V2/V3：d_c=512、d_h^R=64，远小于 MHA，质量不降 |
+
+    - MLA 不减少头数，而是把 KV 联合压缩成 `c_KV`，计算时上投影；上投影矩阵可被“吸收”进 Q 和 O 投影，推理时无需展开。
+    - RoPE 与吸收不兼容（旋转矩阵夹在中间），所以额外缓存一个所有头共享的小 RoPE key。
+    - 另一条线是**减少计算**：稀疏注意力（滑窗、DSA 等）、线性注意力（状态大小固定）。
+  keys:
+    - 目标是缩小推理 KV cache（decode 访存瓶颈）
+    - MQA 所有头共享一组 KV
+    - GQA 分组共享，质量与开销折中
+    - MLA 低秩联合压缩只缓存潜向量
+    - MLA 的矩阵吸收与解耦 RoPE key
+
+- id: gqa
+  topic: attention
+  level: 基础
+  tags: [Attention, GQA]
+  q: GQA（分组查询注意力）机制是什么，解决什么问题？
+  from: 未注明公司
+  ref: M
+  a: |
+    - **机制**：H 个 query 头分成 G 组，每组共享一对 K/V 头（`G=H` 即 MHA，`G=1` 即 MQA）。实现时把 K、V `repeat_interleave(H/G)` 后按 MHA 计算，或在 kernel 里按组索引。
+    - **解决的问题**：推理时 KV cache 缩小 H/G 倍，decode 读的字节数相应减少，提升吞吐、并发和可支持的上下文长度。
+    - **为什么比 MQA 好**：MQA 只剩一组 KV，表达能力损失明显、训练不稳；GQA 质量接近 MHA。
+    - **数字**：Llama 3-8B 是 32 个 Q 头、8 个 KV 头（G=8），KV cache 是 MHA 的 1/4。
+    - **改造**：已有 MHA 权重可把同组 KV 头取均值初始化，再用约 5% 的原训练量 uptrain（GQA 论文）。
+    - **与 TP 的关系**：TP 切头时 KV 头数最好 ≥ TP 度，否则 KV 头要在卡间复制。
+  keys:
+    - Q 头分组，组内共享 K/V
+    - MHA 与 MQA 是两个极端
+    - KV cache 缩小 H/G 倍
+    - 质量接近 MHA、优于 MQA
+    - 可从 MHA 均值池化后 uptrain
+
+- id: mla
+  topic: attention-deep
+  level: 深挖
+  tags: [MLA, DeepSeek, KV Cache]
+  also: [[智谱（算法岗：MLA 具体怎么做的）, ZP2]]
+  q: MLA（多头潜在注意力）了解吗？
+  orig: 字节问“MLA 了解吗”；智谱一面考“DeepSeek-R1/MLA”
+  from: 字节；智谱
+  ref: M
+  hint: 三个关键词：低秩联合压缩、矩阵吸收、解耦 RoPE。
+  a: |
+    1. **低秩联合压缩**：`c_KV = x W_DKV`（维度 d_c，DeepSeek-V3 为 512），`K = c_KV W_UK`，`V = c_KV W_UV`。只缓存 `c_KV`。Q 也做低秩压缩以省训练激活。
+    2. **矩阵吸收**：`q·k = (x W_Q)(c_KV W_UK)ᵀ = x (W_Q W_UKᵀ) c_KVᵀ`，把 `W_UK` 合进 Q 投影；同理 `W_UV` 合进输出投影。decode 时直接在潜空间算注意力，不用把 K、V 展开。
+    3. **解耦 RoPE**：RoPE 是位置相关的旋转，夹在 `W_Q` 和 `W_UKᵀ` 之间就不能吸收。于是另开 `d_h^R=64` 维带 RoPE 的 q、k 分量，k 的这部分所有头共享并一起缓存。
+    4. **效果**：每 token 每层缓存 `512 + 64 = 576` 个数，约等于 GQA 只有 2.25 组的水平，而质量不低于 MHA。
+    5. **代价**：prefill 时计算更多（吸收后的头维变大）；kernel 需专门实现（FlashMLA）；TP 时潜向量无法按头切分，常配合 DP-attention。
+  keys:
+    - KV 联合压缩到低维潜向量 c_KV 并只缓存它
+    - 上投影矩阵吸收进 Q/O 投影
+    - RoPE 阻止吸收，所以用解耦的共享 RoPE key
+    - 缓存约 576 维/token/层
+    - 代价：prefill 计算、专用 kernel、TP 切分不便
+
+- id: prenorm
+  topic: blocks
+  level: 基础
+  tags: [Norm, 训练稳定性]
+  q: Pre-Norm 和 Post-Norm 的设计差异？对训练稳定性和性能的影响？
+  from: 腾讯；美团（同类题：Pre-LN 和 Post-LN 有什么区别）
+  ref: M
+  a: |
+    - **Post-Norm**（原始 Transformer）：`x = LN(x + F(x))`。归一化在残差相加之后，梯度要穿过每层的 LN，深层时浅层梯度不稳定，必须 warmup，深了容易发散；但调好后最终效果往往略好（各层都被充分训练）。
+    - **Pre-Norm**（GPT-2 以后的主流）：`x = x + F(LN(x))`。残差主干是恒等通路，梯度可直接回传，训练稳定、对学习率不敏感，可以堆很深。
+    - **Pre-Norm 的代价**：主干的方差随层数累积增长，深层子层的贡献相对变小，“有效深度”打折；最后必须再加一个 final norm。
+    - **折中方案**：DeepNorm（放大残差 + 缩小初始化）、Sandwich-Norm、OLMo 2 / Gemma 把 norm 放在子层输出上再加回主干（Peri-/Post-sublayer norm），以及 QK-Norm 控制注意力 logits。
+  keys:
+    - 两者公式：LN 在残差相加之后还是子层输入
+    - Post-Norm 梯度不稳、依赖 warmup，深层难训
+    - Pre-Norm 恒等残差通路、训练稳定
+    - Pre-Norm 主干方差累积、有效深度下降
+    - 需要 final norm；DeepNorm 等折中
+
+- id: ln-vs-bn
+  topic: blocks
+  level: 基础
+  tags: [Norm]
+  q: 为什么 Transformer 用 LayerNorm 而不是 BatchNorm？
+  from: 美团（大模型应用实习一面）
+  ref: N1
+  a: |
+    - **统计维度不同**：BN 在 batch 维（和空间维）上对每个通道求均值方差；LN 在单个样本的特征维上求。
+    - **变长序列**：文本 padding 多、长度不一，BN 的 batch 统计会混入 padding，且不同位置的统计没有意义。
+    - **小 batch / 分布式**：大模型每卡 micro-batch 很小，BN 统计噪声大；跨卡同步 BN 代价高。
+    - **训练推理一致**：BN 推理要用滑动平均统计，和训练行为不一致；自回归逐 token 生成时 batch 统计根本无法定义。LN 对每个 token 独立计算，训练推理完全一致。
+    - **NLP 的特征**：同一维在不同样本间的分布差异大，按样本归一化更合理。
+  keys:
+    - BN 按 batch 统计，LN 按样本特征维统计
+    - 变长序列和 padding 让 BN 统计失真
+    - 小 batch 时 BN 噪声大，同步代价高
+    - BN 训练推理行为不一致，自回归无法用 batch 统计
+    - LN 逐 token 独立计算
+
+- id: rmsnorm
+  topic: blocks
+  level: 基础
+  tags: [Norm]
+  also: [[月之暗面（第三方题库：为什么 RMSNorm 在大模型中比 LayerNorm 更常见）, KM], [字节（大模型算法一面：transformer 和 llama 的 LN 有什么区别，手写 RMSNorm）, BD1]]
+  q: LayerNorm 与 RMSNorm 的区别与原理？为什么大模型多用 RMSNorm？
+  orig: 快手一面“RMSNorm vs LayerNorm”
+  from: 快手；未注明公司
+  ref: M
+  a: |
+    - LayerNorm：`y = (x − μ)/√(σ² + ε) · γ + β`，先减均值再除标准差，有缩放和偏置。
+    - RMSNorm：`y = x / √(mean(x²) + ε) · γ`，**不减均值、没有 β**，只做尺度归一。
+    - **为什么够用**：论文实验表明 LN 的收益主要来自重新缩放（re-scaling 不变性），去均值（re-centering）贡献很小。
+    - **为什么更受欢迎**：少一次求均值的归约和一个参数，计算更省（论文报告 7%–64% 的加速，取决于实现），数值更简单；效果与 LN 持平。Llama、Qwen、DeepSeek 都用 RMSNorm。
+    - 注意：RMSNorm 计算要在 fp32 下做平方均值，否则 bf16 精度不够。
+  keys:
+    - 两者公式
+    - RMSNorm 不减均值、无 β
+    - 收益主要来自缩放不变性
+    - 更快且效果持平
+    - 平方均值用 fp32 计算
+
+- id: swiglu
+  topic: blocks
+  level: 进阶
+  tags: [FFN, SwiGLU, Qwen]
+  also: [[字节（大模型算法一面：写 ReLU 和 SwiGLU，FFN 有什么不同）, BD1]]
+  q: FFN 网络结构？SwiGLU 激活函数？Qwen3 FFN 层的结构设计特点？
+  from: 美团
+  ref: M
+  a: |
+    - **标准 FFN**：`W2 · act(W1 x)`，中间维约 4D，参数 `8D²`。
+    - **SwiGLU**：`W2 · (SiLU(W1 x) ⊙ W3 x)`，一条支路做门控，`SiLU(x) = x·σ(x)`。多了一个矩阵，为保持参数量把中间维缩到约 `8D/3`（Llama 再取整到 256 的倍数）。效果优于 ReLU/GELU FFN（Shazeer 2020）。
+    - **为什么门控有效**：乘法交互让每个隐藏单元可以被输入动态开关，表达力更强，梯度也更平滑。
+    - **Qwen3**：dense 模型用 SwiGLU FFN；MoE 模型（如 Qwen3-235B-A22B）是 128 个细粒度专家、每 token 激活 8 个，**不用共享专家**，用 global-batch 负载均衡损失；注意力侧去掉了 QKV bias、加入 **QK-Norm** 稳定训练，GQA。
+  keys:
+    - FFN 两层结构与 8D² 参数
+    - SwiGLU 公式与 SiLU 门控
+    - 中间维缩到约 8D/3 以对齐参数量
+    - 门控的乘法交互更有表达力
+    - Qwen3：细粒度 MoE、无共享专家、QK-Norm、去 QKV bias
+
+- id: rope
+  topic: position
+  level: 进阶
+  tags: [RoPE, 位置编码, 多模态]
+  also: [[字节（大模型算法一面：讲讲位置编码）, BD1]]
+  q: 位置编码方案有哪些？RoPE（旋转位置编码）原理？Qwen3-VL 的 MRoPE？
+  from: 爱奇艺；美团
+  ref: M
+  hint: 证明旋转后的内积只依赖 m − n。
+  a: |
+    **方案**：绝对位置（Sinusoidal、可学习）、相对位置（T5 bias、ALiBi 线性偏置）、RoPE（主流）、NoPE（不加，靠因果 mask 隐式获得位置）。
+
+    **RoPE**：把 q、k 每两维 `(2j, 2j+1)` 看成复数，位置 m 乘以 `e^{i m θ_j}`，`θ_j = base^{−2j/d}`。
+    - 内积 `Re[q_m · conj(k_n)]` 中旋转角相减，只依赖 `m − n`：相对位置自然进入注意力分数，且不改注意力形式、兼容 KV cache。
+    - 不同维度对频率呈几何级数：高频区分近邻，低频编码远程；有一定远程衰减性质。
+    - 外推：低频维度训练时没转完一圈，超长后出现没见过的角度。改法：位置插值 PI、NTK-aware（改 base）、YaRN（按频率分段插值 + 温度）。
+
+    **MRoPE（Qwen2-VL 起）**：把旋转维度分成时间、高、宽三段，文本 token 三个分量相同（退化为 1D RoPE），图像 patch 用 (t, h, w) 坐标，视频再加时间轴。**Qwen3-VL** 改为交错式（interleaved）MRoPE：t/h/w 在频率上交错分配而非分块，避免某个轴只拿到高频或低频，长视频更稳；并配合文本时间戳 token 做视频时间定位。
+  keys:
+    - 列举绝对、相对、ALiBi、RoPE
+    - RoPE 是按位置旋转，内积只依赖相对位置
+    - θ_j 几何级数频率
+    - 外推问题与 PI/NTK/YaRN
+    - MRoPE 按 t/h/w 分配维度；Qwen3-VL 交错分配
+
+- id: decoder-only
+  topic: arch-compare
+  level: 基础
+  tags: [架构]
+  q: 为什么生成式大模型普遍用 Decoder-only 而非 Encoder-Decoder？
+  from: 腾讯；阿里
+  ref: M
+  a: |
+    - **训练效率**：每个位置都参与 next-token 预测，监督信号密集；Encoder-Decoder 只有 decoder 侧算损失（span corruption 等目标信号更稀疏）。
+    - **工程简单**：一套参数、一种注意力，KV cache 复用自然，多轮对话直接拼接；Encoder-Decoder 的输入改动要重算 encoder。
+    - **Zero-shot / in-context 能力**：同等算力下 decoder-only 的零样本泛化更好（Wang et al. 2022 的对比实验），与预训练目标和下游使用方式一致。
+    - **秩的论点**：双向注意力矩阵可能低秩，因果注意力的下三角矩阵（对角线 softmax 后为正）满秩，表达力不退化（苏剑林的分析）。
+    - **路径依赖**：GPT 系列验证了 scaling，生态、infra、推理框架都围绕 decoder-only 优化。
+    - Encoder-Decoder 仍适合输入输出强对齐、输入很长输出短的任务（翻译、摘要、语音识别）。
+  keys:
+    - 监督信号密集、训练效率高
+    - 结构简单，KV cache 和多轮拼接自然
+    - zero-shot / ICL 泛化更好
+    - 因果注意力满秩的论点
+    - 生态路径依赖；Encoder-Decoder 的适用场景
+
+- id: decoder-cls
+  topic: arch-compare
+  level: 进阶
+  tags: [架构, Embedding]
+  q: Decoder-only 模型在分类任务上有没有可能比 Encoder-only 做得更好？
+  from: 字节（抖音搜推）
+  ref: M
+  a: |
+    **有可能，而且大规模时常常更好**，但要讲清条件：
+    - **劣势**：单向注意力，前面的 token 看不到后文；直接取某个 token 的表示做分类，信息不如双向编码充分。同参数量下 BERT 类模型在小数据、短文本分类上更高效。
+    - **能反超的原因**：decoder-only 模型规模和预训练数据大一到两个数量级，知识与语义更强；可以 zero/few-shot 用 prompt 分类（生成标签词）；微调时取**最后一个 token**（看得到全文）或做均值池化。
+    - **证据**：LLM2Vec、E5-Mistral、Qwen3-Embedding 等基于 decoder 的 embedding / 分类模型在 MTEB 上超过 BERT 系；LLM2Vec 还会把因果 mask 改成双向 + 少量 MNTP 训练。
+    - **工程取舍**：推理成本高很多；搜推线上低延迟场景常用 LLM 做标注或蒸馏到小的 encoder。
+  keys:
+    - 单向注意力是表示上的劣势
+    - 规模和知识优势可以反超
+    - 取最后 token 或池化；可改双向（LLM2Vec）
+    - 举 MTEB 上 decoder 系 embedding 的例子
+    - 线上成本，常蒸馏到 encoder
+
+- id: arch-three
+  topic: arch-compare
+  level: 基础
+  tags: [架构]
+  also: [[字节（大模型算法三面：encoder-decoder、encoder、decoder 区别）, BD1]]
+  q: Transformer 三种架构（Encoder-only、Decoder-only、Encoder-Decoder）分别适合什么应用场景？
+  orig: Transformer 三架构应用场景
+  from: 阿里（RAG 项目深挖）
+  ref: K
+  a: |
+    - **Encoder-only（BERT、RoBERTa）**：双向注意力，MLM 预训练。适合理解类：分类、NER、检索 embedding、reranker（cross-encoder）。
+    - **Decoder-only（GPT、Llama、Qwen）**：因果注意力，next-token 预测。适合生成、对话、通用助手，也是当前大模型主流。
+    - **Encoder-Decoder（T5、BART、Whisper）**：encoder 双向读输入，decoder 通过 cross-attention 生成。适合输入输出分离且强对齐的 seq2seq：翻译、摘要、语音识别。
+    - 补充：前缀 LM（GLM 早期、UniLM）在前缀部分双向、生成部分单向，是折中。
+  keys:
+    - Encoder-only：双向、MLM、理解与检索
+    - Decoder-only：因果、生成、主流
+    - Encoder-Decoder：cross-attention、seq2seq
+    - 各举代表模型
+    - 提到前缀 LM 折中
+
+- id: llama2
+  topic: arch-compare
+  level: 基础
+  tags: [架构, Llama]
+  q: 讲一下 Llama 2 的模型结构和位置编码。
+  orig: llama2 结构与位置编码
+  from: 阿里（RAG 项目深挖）
+  ref: K
+  a: |
+    - decoder-only，**Pre-Norm + RMSNorm**，FFN 用 **SwiGLU**（中间维约 8D/3），位置编码 **RoPE**（base 10000），无 bias。
+    - 规格：7B/13B/70B；上下文从 Llama 1 的 2K 扩到 **4K**；训练约 **2T token**；词表 32K（SentencePiece BPE）。
+    - **70B 用 GQA**（8 个 KV 头），7B/13B 仍是 MHA。
+    - 对话版 Llama 2-Chat：SFT + RLHF，两个奖励模型（helpfulness、safety），用拒绝采样 + PPO 迭代多轮，提出 Ghost Attention 保持多轮系统指令。
+    - 对比 Llama 3：词表扩到 128K（tiktoken），全尺寸 GQA，8K 上下文（3.1 到 128K，RoPE base 500000），数据 15T token。
+  keys:
+    - Pre-Norm、RMSNorm、SwiGLU
+    - RoPE 位置编码
+    - 4K 上下文、2T token、32K 词表
+    - 70B 使用 GQA
+    - Chat 版双 RM + 拒绝采样 + PPO
+
+- id: grad-vanish
+  topic: blocks
+  level: 基础
+  tags: [训练稳定性]
+  also: [[智谱（算法岗：梯度爆炸和消失怎么处理的）, ZP2]]
+  q: 梯度消失 / 爆炸的解决方案？
+  from: 网易
+  ref: M
+  a: |
+    **原因**：反向传播是逐层雅可比连乘，特征值整体 <1 时指数衰减、>1 时指数增长；饱和激活（sigmoid/tanh）和不当初始化会加剧。
+
+    **方案**：
+    - 结构：**残差连接**（恒等通路让梯度直达）、**归一化**（LN/RMSNorm，Pre-Norm）、非饱和激活（ReLU/GELU/SiLU）、LSTM/GRU 门控（RNN 时代）。
+    - 初始化：Xavier / Kaiming；大模型常把残差分支输出层按 `1/√(2L)` 缩放初始化（GPT-2）或用 DeepNorm。
+    - 训练：**梯度裁剪**（按全局范数，大模型常用 1.0）、学习率 warmup、合适的 Adam ε 和 β2。
+    - 数值：bf16 / loss scaling 防止下溢；注意力 logits 用 QK-Norm 或 softcap 防爆。
+    - 监控：逐层梯度范数，定位是哪一层先出问题。
+  keys:
+    - 连乘导致指数衰减或增长
+    - 残差与归一化
+    - 合适的初始化与残差缩放
+    - 梯度裁剪与 warmup
+    - 非饱和激活；数值精度处理
+
+- id: bpe
+  topic: tokenizer
+  level: 基础
+  tags: [Tokenizer]
+  q: 一段文本会被切成多少 token？token 是如何划分的？（BPE / 分词原理）
+  from: 未注明公司
+  ref: M
+  a: |
+    - **BPE 训练**：从字节（byte-level BPE，GPT-2 起）或字符开始，统计语料中相邻符号对的频率，反复合并最频繁的一对加入词表，直到词表达到目标大小（如 128K、151K）。得到有序的合并规则表。
+    - **编码**：先用正则预切分（按空格、数字、标点分块，数字常切成 1–3 位一组），每块内按合并规则的优先级不断合并。
+    - **数量估计**：英文约 1 token ≈ 0.75 个单词 / 4 个字符；中文取决于词表对中文的覆盖，Qwen、DeepSeek 等中文友好词表约 1 token ≈ 1.3–1.5 个汉字，老的 GPT-2 词表一个汉字可能 2–3 个 token。
+    - **其他算法**：WordPiece（按似然增益合并，BERT）、Unigram LM（从大词表剪枝，SentencePiece 常用）。
+    - byte-level 的好处：没有 OOV，任意字节序列都可表示。
+  keys:
+    - 统计相邻对频率并反复合并
+    - 编码按合并优先级，先正则预切分
+    - byte-level 无 OOV
+    - 中英文 token 比例的估算
+    - 提到 WordPiece 与 Unigram
+
+- id: big-vocab-softmax
+  topic: tokenizer
+  level: 进阶
+  tags: [Tokenizer, 性能]
+  q: 超大词表下输出层 Softmax 很慢、很占显存，怎么加速？
+  orig: 超大词表 Softmax 加速
+  from: 快手（二面）
+  ref: K
+  a: |
+    - **问题规模**：logits 是 `[B·T, V]`，V=150K、B·T=32K 时 fp32 logits 约 19 GB；lm_head 计算量 `2·D·V` 每 token。
+    - **训练侧**：
+      - **分块/融合交叉熵**：按 token 或词表分块，算出 logsumexp 后立刻求梯度丢弃 logits（Liger Kernel 的 fused linear CE、Apple Cut Cross-Entropy），显存从 O(BTV) 降到很小。
+      - 词表并行（Megatron vocab parallel CE）：按词表切到 TP 各卡，跨卡只同步 max 和 sum。
+      - 采样近似：sampled softmax、NCE、负采样（推荐和检索常用，LLM 预训练较少用，因为有偏）。
+      - 结构近似：分层 softmax、自适应 softmax（高频词小簇、低频词投影到小维度）。
+    - **推理侧**：只对最后一个 token 算 logits；greedy/top-k 可以融合 argmax/top-k 不落地整张 logits；投机解码时批量算。
+    - **选词表大小**：词表增大能缩短序列，但嵌入和输出层变大；小模型上要权衡。
+  keys:
+    - 指出 logits 显存 O(B·T·V)
+    - 分块或融合的交叉熵
+    - 词表并行切分
+    - 采样 softmax、分层/自适应 softmax
+    - 推理侧只算末 token、融合 top-k
+
+- id: precision-formats
+  topic: blocks
+  level: 基础
+  tags: [精度, 数值]
+  q: bf16 / fp16 / fp32 的位宽构成、表示范围和精度怎么算？训练该用哪个？
+  orig: bf16/fp16/fp32 计算
+  from: 腾讯（WXG 二面）
+  ref: K
+  hint: 记住 符号-指数-尾数 三个数字。
+  a: |
+    | 格式 | 符号/指数/尾数 | 最大值 | 机器精度（1 附近间隔） |
+    |---|---|---|---|
+    | fp32 | 1/8/23 | ≈3.4e38 | 2⁻²³ ≈ 1.2e-7 |
+    | fp16 | 1/5/10 | 65504 | 2⁻¹⁰ ≈ 9.8e-4 |
+    | bf16 | 1/8/7 | ≈3.4e38（同 fp32） | 2⁻⁷ ≈ 7.8e-3 |
+
+    - 计算方式：最大值 ≈ `(2 − 2⁻ᵐ) · 2^(2^(e−1) − 1)`，fp16 即 `(2 − 2⁻¹⁰)·2¹⁵ = 65504`。
+    - **fp16** 精度高但范围窄，梯度容易下溢、激活容易上溢，需要 **loss scaling**。
+    - **bf16** 范围与 fp32 相同，基本不用 loss scaling，大模型训练首选；缺点是精度低，累加、norm、softmax、loss、优化器状态和主权重要用 fp32。
+    - 混合精度：bf16 前后向 + fp32 master weights 与 Adam 状态；矩阵乘在 Tensor Core 内部用 fp32 累加。
+    - 推理：bf16/fp16 均可，fp16 有时精度更好（若无溢出）；进一步用 FP8/INT8/INT4 量化。
+  keys:
+    - 三种格式的位分配
+    - fp16 最大 65504，bf16 范围同 fp32
+    - bf16 精度低约 3 位有效十进制
+    - fp16 需要 loss scaling
+    - 混合精度中哪些部分保持 fp32
+
+- id: qlearning-dqn
+  topic: decoding
+  level: 进阶
+  tags: [强化学习]
+  q: Q-learning 和 DQN 的区别是什么？
+  orig: Q-learning vs DQN
+  from: 腾讯（WXG 一面）
+  ref: K
+  a: |
+    - **Q-learning**：表格型、off-policy 的 TD 控制：`Q(s,a) ← Q(s,a) + α[r + γ max_a' Q(s',a') − Q(s,a)]`。状态动作空间小时收敛到最优 Q（满足遍历和学习率条件）。
+    - **DQN**：用神经网络近似 Q，处理高维状态（Atari 像素）。函数近似 + bootstrap + off-policy 是“致命三角”，直接训练会发散，所以引入：
+      - **经验回放**：打破样本相关性、复用数据；
+      - **目标网络**：TD 目标用延迟更新的参数 `θ⁻` 计算，稳定目标；
+      - 用 Huber loss、梯度裁剪。
+    - 改进：Double DQN（选动作与评估解耦，缓解 max 带来的过估计）、Dueling、优先经验回放、Rainbow。
+    - 和 LLM RL 的联系：LLM 的 PPO/GRPO 是策略梯度系，动作空间是整个词表、序列很长，难以做 Q 值方法。
+  keys:
+    - Q-learning 更新公式，off-policy TD
+    - DQN 用网络近似 Q
+    - 经验回放
+    - 目标网络
+    - 过估计与 Double DQN
+
+- id: mdp-discount
+  topic: decoding
+  level: 进阶
+  tags: [强化学习, 计算]
+  q: MDP 中折扣因子 γ 对回报的影响怎么算？给一个“有效视野”的阈值估算。
+  orig: 算 MDP 折扣阈值（无穷级数）
+  from: 腾讯（WXG 二面）
+  ref: K
+  hint: 等比级数求和，再解 γ^t < ε。
+  a: |
+    - 每步奖励 r 恒定时，回报 `G = Σ_{t≥0} γ^t r = r / (1 − γ)`（|γ|<1 等比级数收敛）。γ=0.99 时是 100r，γ=0.9 时是 10r。
+    - **有效视野**：`1/(1−γ)` 常被当作 agent “看得到”的步数。
+    - **阈值**：要求第 t 步之后的权重小于 ε：`γ^t < ε ⇒ t > ln ε / ln γ ≈ ln(1/ε)/(1−γ)`。例：γ=0.99、ε=0.01 时 t ≈ 458。
+    - 截断误差：从第 T 步截断，剩余部分为 `γ^T r/(1−γ)`。
+    - 稀疏奖励比较：一个在第 T 步才拿到的奖励 R，与每步拿 r 的策略比，前者现值 `γ^T R`，`γ^T R > r/(1−γ)` 时才更优。
+    - LLM 的 RLVR 里通常 γ=1（有限长度、只有终止奖励），PPO 中 γ、λ 常取 1 或接近 1。
+  keys:
+    - 等比级数 r/(1−γ)
+    - 有效视野 1/(1−γ)
+    - γ^t<ε 解出 t > ln ε / ln γ
+    - 给出数值例子
+    - LLM RL 中常用 γ=1
+
+- id: orthogonal-basis
+  topic: blocks
+  level: 深挖
+  tags: [开放题, 表示]
+  q: 全连接层的输出（权重列向量 / 表示）在训练中为什么会趋近一组正交基？谈谈你的理解。
+  orig: 全连接层输出基底趋近正交基的开放题
+  from: 腾讯（WXG 二面）
+  ref: K
+  a: |
+    开放题，答出几条有依据的线索即可：
+    - **高维几何**：高维空间中随机向量几乎正交（内积 ~ N(0, 1/d)），随机初始化的权重本来就近似正交；d 维空间能放下指数多个“近似正交”方向（Johnson–Lindenstrauss），这也是 superposition 假说的基础。
+    - **优化动力学**：神经元之间冗余会让损失对“分化”有梯度：相似的两个单元承担相同功能是浪费，交叉熵和权重衰减会推动它们分化；对比学习、分类最后一层在训练末期出现 **Neural Collapse**，类中心构成等角紧框架（ETF），近似正交。
+    - **归一化与权重衰减**：LN 后的表示在球面上，权重衰减限制范数，最大化可分性的解趋向均匀分布的方向。
+    - **好处**：正交基保持范数、条件数好、梯度传播稳定；信息不冗余。很多方法主动利用：正交初始化、正交正则、Muon 优化器把更新正交化（让更新矩阵奇异值都接近 1）。
+    - **反例**：实际 LLM 的表示存在各向异性（集中在窄锥内），并非严格正交；词嵌入有高频方向主导。
+  keys:
+    - 高维随机向量近似正交
+    - 冗余单元有分化的梯度压力
+    - Neural Collapse / ETF
+    - 正交带来好条件数与稳定传播
+    - 提到反例：各向异性；或 Muon 的正交化更新
+
+- id: big-model-scale
+  topic: arch-compare
+  level: 基础
+  tags: [Scaling]
+  q: 大模型的「大」体现在哪几个方面？参数量是在什么时候确定的？
+  from: 美团；小红书
+  ref: M
+  a: |
+    - **大在哪**：参数量（数十亿到万亿）、训练数据（数 T 到数十 T token）、训练算力（`C ≈ 6ND` FLOPs，1e24–1e25 量级）、上下文长度、以及由此涌现的通用能力（ICL、指令遵循、推理）。
+    - **参数量何时确定**：在**训练开始前**根据算力预算和 scaling law 决定，由结构超参（层数 L、隐藏维 D、头数、FFN 维、词表 V、专家数）唯一确定：约 `12·L·D²`（+ 词表 `V·D`）。训练中不变（除非做模型扩增、剪枝等特殊操作）。
+    - **怎么选**：Chinchilla 计算最优约 20 token/参数；但实际为推理成本会“过训练”小模型（Llama 3-8B 训了 15T token，约 1900 token/参数），即按“训练 + 推理总成本”优化。
+    - 还会受显存（单卡/单机能否部署）、硬件形状（维度对齐 128）等约束。
+  keys:
+    - 参数、数据、算力、上下文多维度的大
+    - C≈6ND
+    - 训练前由结构超参确定，约 12LD²
+    - Chinchilla 20 token/参数
+    - 推理成本驱动的过训练
+
+- id: cnn-vs-transformer
+  topic: arch-compare
+  level: 基础
+  tags: [架构]
+  q: CNN 和 Transformer 有什么区别？BERT 和 Transformer 分别是什么？
+  from: 小红书；美团
+  ref: M
+  a: |
+    - **归纳偏置**：CNN 有局部性和平移等变性，权重共享，小数据上高效；Transformer 几乎无结构先验，靠注意力全局建模，数据和规模足够大时上限更高（ViT 需要大规模预训练才超过 CNN）。
+    - **感受野**：CNN 靠堆叠逐层扩大；自注意力一层就是全局。
+    - **复杂度**：卷积对长度线性；自注意力 O(n²)。
+    - **权重**：卷积核是固定的；注意力权重随输入动态计算（数据依赖）。
+    - **Transformer** 是 2017 年提出的 encoder-decoder 架构（自注意力 + FFN + 残差 + LN），用于机器翻译。
+    - **BERT** 只用 Transformer 的 encoder 堆叠，用 MLM（+ NSP）做双向预训练，再微调到下游理解任务。
+  keys:
+    - 归纳偏置：局部性与平移等变
+    - 感受野局部 vs 全局
+    - 复杂度线性 vs 平方
+    - 静态卷积核 vs 动态注意力权重
+    - BERT 是 encoder-only + MLM 预训练
+
+- id: efficient-attn
+  topic: attention-deep
+  level: 进阶
+  tags: [Attention, 长上下文]
+  q: 推理阶段 attention 复杂度是 O(n²)，主流有哪些既降计算量又保性能的优化？线性注意力是怎么做的？
+  from: 未注明公司
+  ref: M
+  a: |
+    - **不改计算结果，减访存**：FlashAttention（分块 + online softmax）、FlashDecoding（decode 时沿 KV 长度切分并行）、KV cache 本身让每步 decode 只做 O(n) 而非 O(n²)。
+    - **减 KV**：GQA/MQA/MLA；KV 量化；KV 驱逐（H2O、SnapKV、StreamingLLM 保留 sink + 窗口）。
+    - **稀疏注意力**：滑动窗口（Mistral、Gemma 的局部/全局交替）、块稀疏、可学习选择（NSA、DeepSeek DSA 用轻量 indexer 选 top-k token）。
+    - **线性注意力**：把 `softmax(QKᵀ)V` 换成核函数 `φ(Q)(φ(K)ᵀV)`，利用结合律先算 `φ(K)ᵀV`（d×d），复杂度 O(n d²)。因果情形就是一个 RNN：`S_t = S_{t−1} + φ(k_t)v_tᵀ`，`o_t = φ(q_t)S_t`，状态大小固定。改进版加衰减/门控（RetNet、Mamba2、GLA）和 delta rule（DeltaNet、Gated DeltaNet）。
+    - **保性能**：纯线性注意力召回能力弱，主流做**混合**：大部分层线性/滑窗，少数层全注意力（Qwen3-Next 3:1、Kimi Linear、MiniMax-01）。
+  keys:
+    - FlashAttention 等 IO 优化不改结果
+    - KV 压缩与驱逐
+    - 稀疏/滑窗注意力（NSA、DSA）
+    - 线性注意力的结合律与 RNN 形式
+    - 混合架构保召回
+
+- id: temperature
+  topic: decoding
+  level: 基础
+  tags: [解码, 采样]
+  q: 大模型的「温度」是什么？什么场景会调温度参数？
+  from: B站
+  ref: M
+  a: |
+    - **定义**：采样前把 logits 除以 T：`p_i = softmax(z_i / T)`。T<1 分布更尖锐（更确定），T→0 退化为 greedy；T>1 更平坦（更多样）。
+    - 常与 top-k（只留概率最高的 k 个）、top-p（累计概率到 p 的最小集合）、min-p、重复惩罚组合使用；顺序通常是温度 → 截断 → 采样。
+    - **场景**：
+      - 代码、数学、抽取、工具调用、JSON：低温或 greedy，要求确定和格式稳定；
+      - 创意写作、头脑风暴：0.7–1.0；
+      - RL rollout、best-of-N、self-consistency：需要多样性，常用 1.0 左右；
+      - 推理模型：厂商常推荐固定值（如 0.6 + top-p 0.95），太低会出现重复循环。
+    - 注意：温度不改变 argmax，greedy 解码下温度无效；即便 T=0，GPU 上的批处理非确定性也可能导致输出不完全可复现。
+  keys:
+    - logits 除以 T 后 softmax
+    - T 小更确定、T 大更多样
+    - 与 top-k/top-p 配合
+    - 按任务举例调温
+    - 推理模型过低温度会重复；T=0 也不一定可复现
+
+# ---- 大厂面经补充：月之暗面 / 字节 / 智谱 ----
+
+- id: mha-flops
+  topic: attention-deep
+  level: 进阶
+  tags: [计算量, Attention, 月之暗面]
+  q: 给定输入 shape 为 (b, s, h)，如何估算 Multi-Head Attention 的计算量？
+  from: 月之暗面（第三方题库）
+  ref: KM
+  hint: 矩阵乘 [m,k]×[k,n] 的 FLOPs 是 2mkn。分投影和注意力两部分算。
+  a: |
+    矩阵乘 `[m,k]×[k,n]` 记 `2mkn` FLOPs（乘加各一次）。
+    - **Q、K、V 投影**：3 次 `[bs, h]×[h, h]` → `6·b·s·h²`。
+    - **QKᵀ**：每头 `[s, d]×[d, s]`，共 a 头、`a·d = h` → `2·b·s²·h`。
+    - **乘 V**：`[s, s]×[s, d]` → `2·b·s²·h`。
+    - **输出投影**：`2·b·s·h²`。
+    - **合计**：`8·b·s·h² + 4·b·s²·h`（前向）。softmax、缩放、mask 是 O(b·a·s²) 的逐元素运算，FLOPs 小但访存大。
+    - **反向约为前向的 2 倍**，训练合计约 3 倍。
+    - **结论**：`s > 2h` 时注意力的 `s²` 项超过投影项。例：h=4096 时 s 超过 8K 后注意力主导，这是长序列瓶颈 O(b·s²·h) 的来源。因果 mask 下实际有效计算约一半（FlashAttention 会跳过全 mask 的块）。
+    - GQA 只减少 K、V 投影的计算（`2·b·s·h·h_kv` 两项），不减少 QKᵀ 和乘 V 的计算。
+    - 配套：FFN（SwiGLU，中间维 f）为 `6·b·s·h·f`；整层约 `24·b·s·h² + 4·b·s²·h`（f=4h 的标准 FFN）。
+  keys:
+    - 投影部分 8bsh²
+    - 注意力部分 4bs²h
+    - s>2h 时注意力主导
+    - 反向约 2 倍前向
+    - GQA 只减少 KV 投影；因果 mask 约减半
+
+- id: modern-arch
+  topic: arch-compare
+  level: 进阶
+  tags: [架构, 字节]
+  q: 主流LLM模型结构设计有什么特点
+  orig: 同场三面又问“大模型结构有哪些变化”
+  from: 字节（大模型算法二面，亲历）
+  ref: BD1
+  a: |
+    相对原始 Transformer，主流开源模型（Llama 3、Qwen3、DeepSeek-V3、Gemma 3、Kimi K2）的共同选择：
+    - **Decoder-only + Pre-Norm**，归一化用 **RMSNorm**（部分加 post-sublayer norm）；
+    - **RoPE** 位置编码，大 base（50 万到 100 万）配合长上下文扩展（YaRN）；
+    - **SwiGLU** FFN；去掉线性层 bias；
+    - 注意力：**GQA** 成标配，DeepSeek/Kimi 用 **MLA**；**QK-Norm**（Qwen3、Gemma 3、OLMo 2）稳定 logits；
+    - **MoE**：细粒度专家（数百个）+ 少量激活（8 个左右）+ 共享专家（DeepSeek、Kimi K2；Qwen3 不用共享专家），无辅助损失均衡；
+    - **长上下文与效率**：局部/全局注意力交替（Gemma 3 5:1 滑窗）、混合线性注意力（Qwen3-Next 的 Gated DeltaNet、Kimi Linear 的 KDA、MiniMax-01 的 Lightning Attention）、稀疏注意力（DeepSeek-V3.2 的 DSA）；
+    - **MTP** 多 token 预测（DeepSeek-V3）作为辅助训练目标并用于投机解码；
+    - 大词表（128K–256K）；嵌入与输出层是否共享按规模决定（小模型共享）；
+    - 训练侧：FP8 混合精度、Muon 类优化器（Kimi K2 的 MuonClip）。
+  keys:
+    - Pre-Norm + RMSNorm、RoPE、SwiGLU、无 bias
+    - GQA/MLA 与 QK-Norm
+    - 细粒度 MoE 与共享专家
+    - 局部/线性/稀疏注意力混合
+    - MTP、大词表、FP8/Muon 等训练侧变化
+
+- id: param-estimate
+  topic: arch-compare
+  level: 基础
+  tags: [参数量, 计算, 智谱]
+  q: 给定模型层数+隐藏层维度，估算参数量级+解释计算逻辑
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  hint: 每层注意力 4h²，FFN 8h²。
+  a: |
+    - **每层**：
+      - 注意力：Q、K、V、O 四个 `h×h` 矩阵 → `4h²`（GQA 时 K、V 为 `h × h_kv`，略少）；
+      - FFN：标准 `h → 4h → h` 两个矩阵 → `8h²`；SwiGLU 三个矩阵、中间维 `8h/3` → 也是 `8h²`；
+      - 归一化参数 `2h`，可忽略；
+      - 合计约 **`12h²`**。
+    - **全模型**：`12·L·h²` + 嵌入 `V·h`（输出层不共享再加 `V·h`）。
+    - **例**：L=32、h=4096：`12 × 32 × 4096² ≈ 6.44B`，词表 32K 时嵌入 0.13B×2 → 约 6.7B（Llama 2-7B）。L=80、h=8192：`12×80×8192² ≈ 64.4B` + 嵌入 → 约 65–70B。
+    - **MoE**：FFN 部分乘专家数得总参数，乘激活专家数得激活参数。
+    - 由参数量反推：显存（×2 字节 bf16）、训练 FLOPs（6ND）。
+  keys:
+    - 注意力 4h²
+    - FFN 8h²（SwiGLU 同样）
+    - 每层 12h²，乘层数
+    - 加嵌入与输出层
+    - 能给出 7B/70B 的数值验证
+
+- id: e2e-vs-small
+  topic: arch-compare
+  level: 进阶
+  tags: [开放题, 字节]
+  q: 开放性问题：端到端的大模型和多个小模型，各自的优缺点是什么
+  from: 字节（大模型算法一面，亲历）
+  ref: BD1
+  a: |
+    - **端到端大模型**：
+      - 优点：一个模型处理全部任务，避免多个模块之间的误差累积与接口信息损失；能利用任务间的共享知识与泛化，零样本覆盖新需求；开发维护一套系统；
+      - 缺点：推理成本与延迟高；不可解释、难定位问题；局部修改困难（改一个能力可能影响其他能力）；更新需要重训；需要大量数据。
+    - **多个小模型（流水线/专家组合）**：
+      - 优点：每个模块成本低、延迟低、可独立优化和替换；可解释、可单独评测；适合高 QPS 的确定性任务；数据需求小；
+      - 缺点：误差级联（前一步错，后面全错）；模块间接口设计决定上限；跨任务泛化差；维护多个模型与流水线的复杂度高。
+    - **实际做法**：大模型负责理解与决策（路由、规划），小模型负责高频、窄域、对延迟敏感的环节；或用大模型蒸馏出小模型上线。在推荐、搜索中，“大模型生成特征/标注 + 小模型在线推理”很常见；自动驾驶领域也在端到端与模块化之间权衡。
+  keys:
+    - 端到端：避免误差累积、泛化强
+    - 端到端：成本高、不可解释、难局部修改
+    - 小模型：低成本、可解释、独立优化
+    - 小模型：误差级联、泛化差
+    - 组合与蒸馏的实际方案

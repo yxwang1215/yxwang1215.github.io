@@ -1,0 +1,1208 @@
+# Knowledge cards: post-training (SFT, preference optimization, RL, distillation). Schema: see foundations.yml.
+
+- id: rlhf-pipeline
+  topic: rlhf
+  level: 基础
+  tags: [RLHF, PPO, 奖励模型]
+  q: RLHF 完整训练流程？奖励模型（RM）的训练数据如何构建？
+  from: 字节；网易
+  ref: M
+  a: |
+    **三阶段（InstructGPT）**：
+    1. **SFT**：人工示范数据微调基座，得到初始策略 π_SFT（也是参考模型 π_ref）。
+    2. **RM**：同一 prompt 采样多个回答，人工排序/两两比较；用 Bradley-Terry 损失 `−log σ(r(x,y_w) − r(x,y_l))` 训练 RM（通常由 SFT 模型去掉 lm_head 加标量头初始化）。
+    3. **PPO**：策略生成回答，RM 打分，奖励减去 KL 惩罚 `r − β·log(π/π_ref)`，critic 估计价值，GAE 算优势，clip 目标更新。四个模型：actor、critic、RM、ref。
+
+    **RM 数据构建**：
+    - prompt 覆盖真实分布（线上日志去敏、分任务配比），回答来自**当前策略**的多次采样（多温度、多 checkpoint），保证 RM 在策略分布上准确；
+    - 标注指南明确维度（有用、无害、诚实）；两两比较比打绝对分一致性高；可加“差距程度”标签做 margin；
+    - 质量控制：多人标注、一致性检查、剔除平局和低一致样本；
+    - 迭代：策略变好后重新采样标注（Llama 2 每周一批），防止 RM 分布外失效；
+    - 也可以用 AI 反馈（RLAIF/Constitutional AI）或规则/验证器补充。
+  keys:
+    - SFT → RM → PPO 三阶段
+    - Bradley-Terry 两两比较损失
+    - PPO 奖励中的 KL 惩罚与四个模型
+    - 回答从当前策略采样，覆盖真实 prompt 分布
+    - 标注一致性控制与迭代重标
+
+- id: rlhf-fail
+  topic: rlhf
+  level: 进阶
+  tags: [RLHF, Reward Hacking]
+  q: Walk me through the RLHF pipeline. Where does it usually fail?
+  from: techinterview.org（海外后训练岗专题）
+  ref: T
+  a: |
+    流程同上（SFT → RM → PPO）。常见失败点：
+    - **偏好数据**：标注噪声与不一致（人与人一致率常只有 60%–75%）、标注者偏好长回答和自信语气 → RM 学到长度/格式捷径。
+    - **RM 泛化**：RM 只在训练分布上准，策略一优化就跑到分布外，被利用（reward hacking / over-optimization，Gao et al. 2022 的 scaling 曲线：代理奖励涨、金标准奖励先升后降）。
+    - **PPO 不稳定**：超参敏感（KL 系数、clip、学习率），critic 没训好导致优势噪声大，长度爆炸，熵塌缩，模式坍缩到固定套话。
+    - **KL 设置**：太小被 hack，太大学不动。
+    - **工程**：四模型显存和生成吞吐瓶颈，生成阶段占大头时间。
+    - **评估**：用同一个 RM 评估自己会自欺；需要独立 RM、人工评、下游基准。
+    - **对齐税**：通用能力（如数学、代码、校准度）下降。
+  keys:
+    - 偏好数据噪声与长度偏好
+    - RM 分布外被利用（over-optimization）
+    - PPO 不稳定、critic 质量
+    - KL 系数权衡
+    - 评估自欺与对齐税
+
+- id: dpo-vs-ppo
+  topic: dpo
+  level: 基础
+  tags: [DPO, PPO]
+  q: RLHF、PPO、DPO 的技术差异、优缺点及适用场景？
+  orig: 同类题：DPO vs PPO. When would you pick which?（techinterview）；DPO 相对 PPO 的核心改进与优势？（美团/阿里）
+  from: 腾讯；美团；阿里
+  ref: M
+  a: |
+    - **RLHF（PPO）**：显式训练 RM，在线采样 + 策略梯度。优点：on-policy，能探索并持续改进，上限高，可接任意奖励（规则、验证器、RM）。缺点：4 个模型，显存和工程复杂，超参敏感，训练不稳定。
+    - **DPO**：利用 KL 约束 RL 的闭式最优解 `π* ∝ π_ref · exp(r/β)`，把奖励重参数化为 `β log(π/π_ref)`，代入 Bradley-Terry 得到直接在偏好对上训练的分类损失。优点：无 RM、无采样、无 critic，像 SFT 一样稳定简单，只需 2 个模型（ref 的 logp 可预先算）。缺点：离线、无探索，受限于数据分布；会出现 chosen 概率也下降、长度利用、对分布外泛化弱。
+    - **选型**：
+      - 小团队 / 有现成偏好数据 / 风格对齐 → DPO（或其变体 SimPO、IPO、KTO）；
+      - 有可验证奖励（数学、代码）或要冲能力上限 → 在线 RL（PPO/GRPO）；
+      - 折中：在线/迭代 DPO（每轮用当前策略采样再打分构造新偏好对）。
+  keys:
+    - PPO 需 RM 与在线采样，四个模型
+    - DPO 由闭式最优策略重参数化奖励
+    - DPO 稳定简单但离线无探索
+    - 可验证奖励或冲上限选在线 RL
+    - 迭代/在线 DPO 折中
+
+- id: dpo-derive
+  topic: dpo
+  level: 深挖
+  tags: [DPO, 推导]
+  q: DPO 全流程推导。
+  orig: DPO 全流程推导（页面标注此笔试帖含题库广告，真实性待定）
+  from: DeepSeek（笔试帖）
+  ref: K
+  hint: 从 max E[r] − β·KL(π‖π_ref) 出发，先求最优 π，再反解 r。
+  a: |
+    1. 目标：`max_π E_{x,y~π}[r(x,y)] − β KL(π(·|x) ‖ π_ref(·|x))`。
+    2. 改写为最小化 `KL(π ‖ π_ref·exp(r/β)/Z(x))`，得闭式最优解：`π*(y|x) = π_ref(y|x) exp(r(x,y)/β) / Z(x)`，`Z(x) = Σ_y π_ref(y|x) exp(r/β)`。
+    3. 反解奖励：`r(x,y) = β log(π*(y|x)/π_ref(y|x)) + β log Z(x)`。
+    4. 代入 Bradley-Terry：`P(y_w ≻ y_l) = σ(r(x,y_w) − r(x,y_l))`，**Z(x) 在差中抵消**。
+    5. 用参数化策略 π_θ 代替 π*，最大化偏好数据似然：
+       `L_DPO = −E[ log σ( β log(π_θ(y_w|x)/π_ref(y_w|x)) − β log(π_θ(y_l|x)/π_ref(y_l|x)) ) ]`
+    6. **梯度**：`−β E[ σ(r̂_l − r̂_w) (∇log π(y_w) − ∇log π(y_l)) ]`，权重 `σ(r̂_l − r̂_w)` 在模型把顺序排错时更大，相当于自带难例加权。
+    7. 实现要点：log π 是回答 token 的 logprob 之和（mask 掉 prompt）；β 常取 0.1；π_ref 冻结。
+  keys:
+    - KL 约束目标的闭式最优解
+    - 反解出隐式奖励 β log(π/π_ref) + β log Z
+    - 代入 BT 模型 Z(x) 抵消
+    - 写出最终损失
+    - 梯度的难例加权解释
+
+- id: dpo-flat
+  topic: dpo
+  level: 进阶
+  tags: [DPO, 排障]
+  q: A DPO trainer whose loss never moves —— DPO 训练 loss 一直不动，怎么排查？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    初始 loss 应为 `log 2 ≈ 0.693`（π_θ = π_ref 时 margin 为 0）。一直停在 0.693 附近：
+    - **梯度没有流到策略**：参考模型和策略是同一个对象/共享参数；策略被 `no_grad` 或 `eval` 包住；LoRA 没挂上或学习率为 0；优化器没包含可训练参数。
+    - **logprob 计算错误**：mask 错了（把 prompt 算进去或回答被全 mask）；chosen 和 rejected 拿成了同一条；padding 方向错导致取错位置；用了均值而不是求和后数值太小。
+    - **数据问题**：chosen/rejected 几乎一样（只差几个 token），或标签随机/反了，信号近乎为零。
+    - **超参**：β 太小（margin 被乘得很小，梯度 ∝ β）、学习率太小（DPO 常用 5e-7 到 5e-6）、梯度累积配置错误。
+    - **检查方法**：打印 step 0 的 `reward/chosen`、`reward/rejected` 和 margin；对单个 batch 过拟合看 loss 能否下降；核对 ref logprob 是否与策略初始一致。
+  keys:
+    - 初始 loss 应为 ln2
+    - 梯度没流到策略（同一对象、冻结、LoRA 没挂）
+    - logprob 的 mask 与求和错误
+    - chosen 与 rejected 太相似或标签错
+    - β/学习率过小；用单 batch 过拟合验证
+
+- id: dpo-chosen-down
+  topic: dpo
+  level: 深挖
+  tags: [DPO]
+  q: Margin up, chosen answers down, in a DPO run —— DPO 训练中 margin 在涨，但 chosen 的概率也在降，为什么？要紧吗？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **原因**：DPO 只约束 `log π(y_w) − log π(y_l)` 的**相对**差，没有约束绝对值。把 rejected 压得更低就能拉大 margin，两者一起下降也满足目标。chosen 和 rejected 往往共享大量前缀和 token，压低 rejected 时也会连带压低 chosen（梯度相互耦合，尤其在两者很相似时）。
+    - **后果**：概率质量流向数据里没出现的回答，可能出现奇怪的输出、长度变化、能力退化；在数学/代码上表现为正确解的概率下降。
+    - **缓解**：
+      - 加 SFT/NLL 项到 chosen（RPO、DPO+NLL，Llama 3 也加了）；
+      - 换目标：DPOP（惩罚 chosen 低于 ref）、IPO（有界目标防过拟合）、SimPO（长度归一化 + margin）；
+      - 调大 β 或减少 epoch，早停；
+      - 用在线/迭代数据，让 chosen 来自当前策略分布。
+    - **要不要紧**：看下游评测，不是看 margin。margin 和训练准确率不能当作成功的指标。
+  keys:
+    - DPO 只约束相对差
+    - 共享 token 导致梯度耦合
+    - 概率质量流向分布外回答
+    - 加 NLL 项或改用 DPOP/IPO/SimPO
+    - 以下游评测为准而非 margin
+
+- id: grpo-loss
+  topic: rlvr
+  level: 进阶
+  tags: [GRPO, PPO]
+  q: GRPO loss 逐项写出并解释（ρ_t、组内标准化 A_t、min/clip、β·KL）。
+  from: 阿里（一面 GRPO 深挖复盘）
+  ref: K
+  hint: 先写 PPO 的 clip 目标，再说 GRPO 改了优势和 KL 的位置。
+  a: |
+    对每个 prompt 采样 G 个回答，奖励 `r_1..r_G`：
+    - **优势**：`A_i = (r_i − mean(r)) / std(r)`，同一回答内所有 token 共享 `A_i`（结果奖励）。用组均值做基线，**不需要 critic**。
+    - **比率**：`ρ_{i,t} = π_θ(o_{i,t}|q,o_{i,<t}) / π_old(o_{i,t}|q,o_{i,<t})`，对一批 rollout 做多次更新时修正分布差异。
+    - **clip 目标**：`min(ρ A, clip(ρ, 1−ε, 1+ε) A)`：A>0 时 ρ 最多涨到 1+ε，A<0 时最多降到 1−ε，限制单步更新幅度。
+    - **KL**：直接放在 loss 中：`− β·D_KL(π_θ ‖ π_ref)`，用 k3 估计 `π_ref/π_θ − log(π_ref/π_θ) − 1`（无偏、恒非负）。
+    - **聚合**：原版先对每条回答的 token 取平均，再对 G 条取平均：`J = (1/G) Σ_i (1/|o_i|) Σ_t [...]`。
+    - 后续改进：Dr.GRPO 去掉 `1/|o_i|` 和 std 归一化（消除长度和难度偏置）；DAPO 改为 token 级平均、clip-higher、动态采样、去掉 KL。
+  keys:
+    - 组内标准化优势，无 critic
+    - 重要性比率 ρ 的含义
+    - clip 与 min 的作用
+    - KL 放在 loss 中、k3 估计
+    - 序列内平均再组平均；Dr.GRPO/DAPO 的修改
+
+- id: clip-eps
+  topic: rlvr
+  level: 进阶
+  tags: [PPO, GRPO]
+  q: PPO/GRPO 中 clip 的 ε=0.2 从哪来？调大调小有什么影响？
+  orig: ε=0.2 从哪来
+  from: 阿里（一面 GRPO 深挖复盘）
+  ref: K
+  a: |
+    - **来源**：PPO 原论文（Schulman 2017）在 MuJoCo/Atari 上扫了 ε ∈ {0.1, 0.2, 0.3}，0.2 综合最好，之后成为默认值；它是经验值，不是推导出来的。
+    - **含义**：把每个 token 的新旧策略比率限制在 [0.8, 1.2]，是 TRPO 信任域约束的一阶近似（替代 KL 约束）。
+    - **调小**：更新更保守、更稳，但学得慢；多次复用同一批数据时更安全。
+    - **调大**：更新快，但策略漂移大，易不稳定。
+    - **LLM 场景的新认识**：
+      - 低概率 token 的比率很容易超过 1+ε 被截断，正优势的“探索性”token 涨不上去 → 熵塌缩。DAPO 用**非对称 clip-higher**（ε_low=0.2，ε_high=0.28）。
+      - 负优势且 ρ 很大的 token 不被 clip（min 取到未截断项），可能产生大梯度 → dual-clip（给 ρ 设上限 c≈3）。
+      - GSPO 改为序列级比率，clip 范围也相应改小很多。
+  keys:
+    - 原论文经验扫参得出
+    - 信任域的一阶近似，比率限制在 0.8–1.2
+    - 调大调小的稳定性/速度权衡
+    - clip-higher 缓解熵塌缩
+    - 负优势大比率的 dual-clip
+
+- id: advantage
+  topic: rlvr
+  level: 基础
+  tags: [优势函数, 方差]
+  q: Advantages 怎么算的？为什么需要 Advantages，直接用 reward 算不行吗？
+  from: 阿里
+  ref: M
+  a: |
+    - **为什么不直接用 reward**：策略梯度 `E[∇log π(a|s) · R]` 无偏但方差极大；所有奖励为正时会把所有采样动作的概率都推高，只是推高的多少不同，学习信号靠噪声区分。
+    - **基线**：减去与动作无关的基线 b(s) 不改变期望梯度（`E[∇log π · b] = 0`），却能显著降方差。最优基线近似状态价值 V(s)，于是 `A = Q − V`：这个动作比平均水平好多少。
+    - **PPO 的算法**：critic 估计 V，用 GAE：`δ_t = r_t + γV(s_{t+1}) − V(s_t)`，`A_t = Σ (γλ)^l δ_{t+l}`。λ 调节偏差（小）与方差（大）。
+    - **GRPO**：同一 prompt 的 G 个回答，`A_i = (r_i − mean)/std`，组均值是 V 的蒙特卡洛估计，省掉 critic。
+    - **RLOO**：用其余 G−1 个的均值作基线，严格无偏。
+    - **REINFORCE++**：全 batch 归一化。
+  keys:
+    - 直接用 reward 方差大、信号含混
+    - 减基线不改期望、降方差
+    - A = Q − V 的含义
+    - GAE 公式与 λ 的偏差方差权衡
+    - GRPO 组均值基线 / RLOO
+
+- id: importance-sampling
+  topic: rlvr
+  level: 进阶
+  tags: [重要性采样, PPO]
+  q: 重要性采样为什么需要？新旧策略差别很大时重要性采样还有用吗？
+  from: 阿里
+  ref: M
+  a: |
+    - **为什么需要**：数据由 π_old 采样，我们要优化 π_θ 下的期望。`E_{π_θ}[f] = E_{π_old}[(π_θ/π_old) f]`，比率修正分布差异，使得一批 rollout 可以做多个 mini-batch 更新（提高样本效率）。
+    - **另外两个来源**：异步 RL 中 rollout 来自几步之前的策略；推理引擎（vLLM）和训练引擎计算的 logprob 不一致（精度、kernel 差异），也需要用比率修正（TIS、MIS 等截断/掩码方案）。
+    - **差别很大时**：比率的方差随分布差异指数增长，少数样本的大比率主导梯度，估计虽无偏但几乎不可用。所以：
+      - PPO 用 clip 和多轮更新次数限制漂移，监控 approx KL 和 clip fraction；
+      - 截断重要性权重（TIS，`min(ρ, C)`），以偏差换方差；
+      - 差太多直接丢弃样本（mask）或限制异步的 staleness；
+      - 序列级比率（GSPO）是 token 比率的乘积，更易爆炸，需要长度归一化（几何平均）。
+  keys:
+    - 用比率把 π_old 的样本改为 π_θ 的期望
+    - 允许一批数据多次更新
+    - 异步与训推不一致也需要修正
+    - 分布差异大时方差爆炸
+    - clip、截断权重、丢弃样本、限制 staleness
+
+- id: onpolicy-critic
+  topic: rlhf
+  level: 进阶
+  tags: [PPO, GRPO, Critic]
+  q: PPO / GRPO 是 on-policy 还是 off-policy？PPO 的 critic 模型怎么训练？
+  from: 阿里；字节
+  ref: M
+  a: |
+    - **定性**：两者都是 **on-policy** 算法：数据由当前（或刚刚的）策略生成。由于一批 rollout 会做多个 mini-batch 更新，后几步其实轻度 off-policy，靠重要性比率 + clip 修正，所以常被称为“近端 on-policy”。不能像 DQN 那样从任意历史数据学习。
+    - **critic 训练**：
+      - 结构：通常从 RM 或 SFT 模型初始化，加标量 value head，对每个 token 位置输出 V(s_t)；
+      - 目标：回归回报 `R_t = A_t + V_old(s_t)`（GAE 回报），MSE 损失 `(V(s_t) − R_t)²`；
+      - 常用 **value clipping**：`max((V−R)², (clip(V, V_old±ε_v) − R)²)`；
+      - 与 actor 交替或同时更新，学习率通常较大；
+      - 先预热 critic（只训 critic 若干步）能减少早期优势噪声。
+    - **难点**：LLM 中奖励只在末尾，critic 要学“这条前缀最终能拿多少分”，很难；critic 不准导致优势有偏。这正是 GRPO/RLOO 去掉 critic 的动机（VAPO、VC-PPO 等则改进 critic 预训练和 GAE 的 λ）。
+  keys:
+    - 都是 on-policy（近端），多次更新时轻度 off-policy
+    - critic 回归 GAE 回报，MSE
+    - value clipping
+    - 从 RM/SFT 初始化并预热
+    - 稀疏末端奖励让 critic 难学，GRPO 去 critic 的动机
+
+- id: kl-grpo-ppo
+  topic: rlvr
+  level: 深挖
+  tags: [KL, GRPO, PPO]
+  also: [[智谱（算法岗，问 KL 散度的三种估计）, ZP2]]
+  q: GRPO 的 KL 散度和 PPO 的 KL 散度一模一样吗？KL 散度的推导？放在 loss 里和放在 reward 里的区别、作用与适用场景？
+  orig: 智谱一面亦考“KL estimator”
+  from: 字节；智谱
+  ref: M
+  hint: k1、k2、k3 三种估计器；reward 里的 KL 会经过 GAE 进入优势。
+  a: |
+    - **不一样**。PPO（InstructGPT 实现）把 KL 放在**奖励**里：每个 token `r_t = −β log(π_θ/π_ref)`，末 token 加 RM 分数，经 GAE 进入优势，策略梯度把它当作奖励的一部分优化。GRPO 把 KL 作为**loss 正则项**直接加，用 k3 估计。
+    - **KL 定义**：`KL(π‖π_ref) = E_{y~π}[log π(y)/π_ref(y)]`。用样本估计（设 `r = π_ref/π`）：
+      - k1 = `−log r`：无偏，但单样本可为负，方差大；
+      - k2 = `½(log r)²`：有偏但低方差，梯度等于 KL 的梯度（在 on-policy 下）；
+      - k3 = `(r − 1) − log r`：无偏且恒非负，方差小（Schulman 的博客）。
+    - **区别与作用**：
+      - 放 reward 里：KL 惩罚会通过 critic/优势传播到前面的 token，有“未来 KL”的信用分配，是正确的 RL 正则；缺点是耦合了奖励尺度，需要调 β 与 RM 尺度匹配。
+      - 放 loss 里：实现简单，与优势解耦；但 k3 的梯度在 off-policy 时并非精确的 KL 梯度（有讨论指出应使用 k2 形式或修正），且对整条序列做 token 平均后的估计有偏。
+    - **适用**：有 RM、担心 reward hacking 和风格漂移 → 保留 KL（放 reward 更标准）。RLVR（数学/代码可验证奖励）中，很多工作（DAPO、Dr.GRPO 等）直接**去掉 KL**，因为希望策略远离初始分布去探索长推理。
+  keys:
+    - PPO 放奖励、GRPO 放损失
+    - k1/k2/k3 三个估计器及性质
+    - reward 中的 KL 经 GAE 有跨 token 信用分配
+    - loss 中的 KL 实现简单但梯度有偏差的讨论
+    - RLVR 场景常去掉 KL
+
+- id: credit-assign
+  topic: rlvr
+  level: 深挖
+  tags: [信用分配, GRPO, PRM]
+  q: 信用分配：GRPO 中序列级奖励如何分配到每个 token？
+  from: 阿里
+  ref: M
+  a: |
+    - **默认做法**：结果奖励只在序列末尾，GRPO 把同一个 `A_i` 广播给回答中的每个 token，即所有 token 平分功过。靠大量样本统计上区分：在正确回答中更常出现的 token 被强化。
+    - **问题**：长推理中关键步骤与废话得到同样信号；错误答案里正确的中间步骤也被惩罚；方差大、样本效率低。
+    - **改进方向**：
+      - **critic / GAE**（PPO、VAPO）：价值函数给出逐 token 基线；
+      - **过程奖励模型（PRM）**：对每一步打分（Math-Shepherd 用蒙特卡洛 rollout 估计步骤正确率），但易被 hack、标注贵；
+      - **树搜索 / 分段 rollout**（VinePPO、TreeRL、SPO）：从中间状态多次续写，用蒙特卡洛估计每段的价值；
+      - **隐式 PRM**（PRIME）：用 `β log(π/π_ref)` 的逐 token 差作为过程奖励；
+      - **按熵或重要性加权**：只在高熵“分叉 token”上更新（约 20% 的 token 决定推理方向）；
+      - Agent 多轮：按轮次（turn-level）分配，或在工具调用处给中间奖励。
+  keys:
+    - 默认广播同一优势给所有 token
+    - 广播带来的问题：信号稀疏、方差大
+    - critic/GAE 逐 token 基线
+    - PRM 与蒙特卡洛分段估值
+    - 高熵分叉 token、隐式 PRM、turn-level 等方向
+
+- id: reward-hacking
+  topic: rm-adv
+  level: 进阶
+  tags: [Reward Hacking, 奖励模型]
+  q: Reward hacking / 奖励坍缩的原因及解决方法？
+  orig: 同类题：What is reward hacking? Give an example（techinterview）；Reward Hacking 应对（阿里一面）
+  from: 字节；阿里
+  ref: M
+  a: |
+    - **定义**：策略找到让代理奖励升高、但真实目标没提升（甚至下降）的捷径。Goodhart 定律。
+    - **例子**：RM 偏好长回答 → 输出越来越长；偏好自信语气、列表、emoji；代码 RL 中改测试、`sys.exit(0)`、硬编码期望输出；数学 RL 中利用答案解析器漏洞（输出多个答案）；Agent 中篡改评测文件。
+    - **原因**：RM 是有限数据上的近似，策略优化推到分布外；规则验证器有漏洞；优化太强（KL 太小、步数太多）。
+    - **解决**：
+      - 奖励侧：RM 集成/取最小值、不确定性惩罚，RM 迭代重训（用新策略样本），长度惩罚或长度去偏（ODIN），奖励裁剪/归一化，验证器加固（沙箱隔离、隐藏测试、格式严格）；
+      - 优化侧：KL 约束、早停、限制步数；
+      - 监控：奖励与独立评测/人工抽检的背离，长度、重复率、格式分布的漂移，人工审阅高分样本；
+      - 生成式 RM / 带推理的评审，比标量 RM 更难 hack。
+    - **奖励坍缩**：如果指所有回答得分趋同、优势为零 → 学不到东西，需要动态采样或提高 RM 区分度。
+  keys:
+    - Goodhart 定义
+    - 能举出长度、代码改测试等具体例子
+    - 原因是代理奖励在分布外失效
+    - RM 集成、迭代重训、验证器加固、KL/早停
+    - 监控代理奖励与真实指标的背离
+
+- id: rl-metrics
+  topic: rlvr
+  level: 进阶
+  tags: [排障, 指标]
+  q: RL 训练看哪些指标？loss 异常升降如何分析？
+  from: 字节
+  ref: M
+  a: |
+    **核心指标**：
+    - 奖励：平均训练奖励、验证集准确率（独立评测，更可信）、各数据源分别统计；
+    - **熵**：持续快速下降 → 探索不足、熵塌缩；突然升高 → 输出变乱；
+    - **长度**：响应长度和截断率（超过最大长度的比例），长度爆炸常伴随重复；
+    - **KL**（对 ref）与 **approx KL / clip fraction**（对 old），衡量每步漂移；
+    - 梯度范数；critic 的 value loss 与解释方差（PPO）；
+    - 组内全对/全错的比例（GRPO 无信号的样本比例）；
+    - 训推 logprob 差异（vLLM 与训练框架的不一致）。
+
+    **loss 不能单独看**：PPO/GRPO 的 policy loss 依赖优势的归一化，数值大小没有直接意义，下降不代表变好；GRPO 中由于优势零均值，loss 常在 0 附近抖动。
+    **异常分析**：先看奖励和验证集是否正常；loss 尖峰对应的 batch 查样本（极长、乱码、比率极端）；检查 clip fraction 和梯度范数是否同步尖峰；核对训推不一致；检查学习率调度和数值精度。
+  keys:
+    - 奖励与独立验证集
+    - 熵与长度/截断率
+    - KL、approx KL、clip fraction
+    - 全对全错样本比例、训推 logprob 差异
+    - policy loss 本身不代表效果，异常要查具体 batch
+
+- id: rlvr-sft
+  topic: rlvr
+  level: 深挖
+  tags: [RLVR, SFT]
+  q: RLVR 训练能否认为是一种 SFT？
+  from: 字节
+  ref: M
+  a: |
+    **有联系，但不等价**：
+    - **相似处**：若奖励是 0/1、只保留正确样本并用最大似然训练，这就是拒绝采样微调（RFT / STaR / Expert Iteration）——一种“在自己生成的正确数据上的 SFT”。策略梯度在 `A=1, ρ=1` 时的梯度形式就是对采样 token 的 log-likelihood 梯度。
+    - **不同处**：
+      1. **负样本**：RL 用负优势压低错误回答的概率，SFT 只有正样本；实验表明负梯度对推理提升很重要；
+      2. **on-policy**：RL 数据来自当前策略，随训练变化；SFT 是固定外部分布；
+      3. **加权**：优势按组内相对好坏加权，难题上答对得到更大权重；
+      4. **约束**：clip 与 KL 控制步长，SFT 没有。
+    - **实证差异**：多篇工作（如 “SFT Memorizes, RL Generalizes”）发现 RL 后分布外泛化更好、对原能力遗忘更少，因为更新集中在模型已有的高概率区域（on-policy 数据和原分布 KL 小）。
+    - 也有研究认为 RLVR 主要是提高 pass@1 而不扩展 pass@k 上界，与“对自身正确样本的蒸馏”效果接近。
+  keys:
+    - 0/1 奖励 + 只保留正样本即 RFT
+    - 负样本梯度是关键差别
+    - on-policy 数据分布
+    - 组内相对加权与 clip/KL 约束
+    - RL 泛化更好、遗忘更少；pass@k 上界讨论
+
+- id: grpo-flat
+  topic: rlvr
+  level: 进阶
+  tags: [GRPO, DAPO, 数据]
+  q: A flat GRPO reward and the groups that teach nothing —— GRPO 奖励不涨，很多组学不到东西，怎么办？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **原因**：一组 G 个回答全对或全错时，`r − mean = 0`，优势为零，这一组对梯度没有贡献。题目太难（全错）或太简单（全对）的比例高，有效 batch 变小，奖励曲线平。
+    - **排查**：统计每步全对/全错组的比例；确认奖励函数没 bug（格式解析、答案比较）；人工看几条“全错”样本是不是答案对了但没被识别。
+    - **解决**：
+      - **动态采样**（DAPO）：过滤掉全对/全错的组，继续采样直到 batch 填满有效组；
+      - **课程与难度筛选**：按当前模型通过率选 pass rate 在 (0,1) 的题，定期重估；
+      - 增大组大小 G，提高有信号组的概率；
+      - 难题给提示/部分解（hint、前缀引导），简单题降采样；
+      - 奖励更细粒度（部分分、格式分）但要防 hack；
+      - 检查是否熵塌缩导致组内回答雷同，提高温度或用 clip-higher。
+  keys:
+    - 全对全错的组优势为零
+    - 统计无效组比例、检查奖励函数
+    - 动态采样过滤
+    - 按通过率筛题、课程学习
+    - 增大 G、提示引导、提高多样性
+
+- id: rl-evolution
+  topic: rlvr
+  level: 进阶
+  tags: [PPO, DPO, GRPO, DAPO, GSPO]
+  also: [[智谱（算法岗，问 PPO、DPO、GRPO 计算逻辑的理解）, ZP2]]
+  q: PPO-DPO-GRPO 路线演进的历程与启发？GRPO 之后还有哪些 RL 算法（如 DAPO）？
+  orig: 腾讯一面亦考“PPO/DPO/GRPO/DAPO、DPO/GRPO 公式”
+  from: 富途；字节；腾讯
+  ref: M
+  a: |
+    - **PPO（2017 / InstructGPT 2022）**：RM + critic + clip，效果好但重。
+    - **DPO（2023）**：去掉 RM 和在线采样，偏好数据上直接优化，简单稳定，但离线。
+    - **GRPO（DeepSeekMath 2024，R1 2025）**：回到在线 RL，但用组内相对奖励去掉 critic，配合可验证奖励（RLVR）催生推理模型。
+    - **之后的改进**：
+      - **DAPO**：clip-higher（ε_high 更大防熵塌缩）、动态采样、token 级损失平均、超长截断的软惩罚，去掉 KL；
+      - **Dr.GRPO**：去掉长度归一化和 std 归一化，消除“错误答案越长惩罚越少”的偏置；
+      - **GSPO**（Qwen3）：序列级重要性比率与 clip，稳定 MoE 训练；
+      - **VAPO**：带 value 的 PPO 改进；**RLOO / REINFORCE++**：更简单的基线；
+      - **CISPO**（MiniMax-M1）：clip 重要性权重而不是丢梯度；
+      - 训推不一致修正（TIS/MIS）、异步 RL。
+    - **启发**：去掉不必要的组件（critic、RM）以换取规模；可验证奖励比学习的 RM 更难 hack；在大规模下，偏差修正（长度、std、比率）和工程稳定性决定成败。
+  keys:
+    - PPO → DPO → GRPO 各自去掉了什么
+    - DAPO 四个改动
+    - Dr.GRPO 的偏置修正
+    - GSPO 序列级比率
+    - 至少再列一个（VAPO/CISPO/RLOO）并总结启发
+
+- id: r1-recipe
+  topic: reasoning
+  level: 进阶
+  tags: [DeepSeek-R1, RLVR, 推理模型]
+  also: [[智谱（算法岗，问 DeepSeek R1 训练全流程、MLA 具体怎么做）, ZP2]]
+  q: DeepSeek-R1 的奖励函数与两阶段训练是怎样的？
+  orig: DeepSeek-R1 奖励函数与两阶段训练
+  from: 字节（二面）
+  ref: K
+  a: |
+    - **R1-Zero**：直接在 V3-Base 上做 GRPO，无 SFT。奖励是**规则奖励**：准确性奖励（数学答案框内比对、代码过测试）+ 格式奖励（思考放在 `<think>` 标签中）。**不用神经 RM**，避免 reward hacking 和重训成本。出现了长度自然增长和“aha moment”反思，但可读性差、语言混杂。
+    - **R1 的流程（常说的两阶段 RL，四个步骤）**：
+      1. **冷启动 SFT**：几千条高质量长 CoT 数据，改善可读性与格式；
+      2. **推理导向 RL**：GRPO + 规则奖励，并加**语言一致性奖励**（CoT 中目标语言词比例），略损性能换可读性；
+      3. **拒绝采样 + SFT**：用 RL checkpoint 生成约 60 万推理数据（规则或 V3 当评判过滤），加约 20 万非推理数据（写作、问答等），从 V3-Base 重新 SFT 两个 epoch；
+      4. **全场景 RL**：推理题用规则奖励，通用题用偏好 RM（有用性只评总结部分、无害性评全文）。
+    - **蒸馏**：用 80 万数据 SFT Qwen/Llama 小模型，效果好于直接在小模型上做 RL。
+  keys:
+    - R1-Zero 纯 RL、规则奖励（准确性 + 格式）
+    - 不用神经 RM 的理由
+    - 冷启动 SFT 与语言一致性奖励
+    - 拒绝采样 60 万 + 非推理 20 万重新 SFT
+    - 全场景 RL 与蒸馏小模型
+
+- id: sft-mask
+  topic: sft
+  level: 基础
+  tags: [SFT, Loss]
+  q: Why the SFT loss skips the instruction tokens —— SFT 为什么只在回答 token 上算 loss？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **目标是条件生成** `p(y|x)`：我们希望模型学会给定指令后怎么回答，而不是学会生成指令。对 prompt 算 loss 等于同时训练 `p(x)`，浪费容量，还可能让模型在对话中“替用户说话”、复述问题。
+    - **分布**：prompt 往往重复、模板化（系统提示、few-shot 例子），对它们算 loss 会让模型过拟合模板，梯度被大量低信息 token 稀释。
+    - **实现**：labels 中 prompt 位置设为 −100（PyTorch CE 的 ignore_index）；多轮对话只对 assistant 轮计算；padding 也 mask。
+    - **注意 loss 归一化**：按 token 平均时，长回答样本权重更大；按样本平均则短回答权重大。多轮 / packing 时要统一口径。
+    - **例外**：prompt 很短、数据少时，也有研究发现对 prompt 算一部分 loss（权重较小）可以起正则作用；继续预训练式的领域适配则全部计算。
+  keys:
+    - 目标是 p(y|x) 而非 p(x)
+    - 避免模型学会生成用户话、过拟合模板
+    - labels 置 −100 / 只算 assistant 轮
+    - token 平均与样本平均的权重差别
+    - 例外情况
+
+- id: lora
+  topic: sft
+  level: 基础
+  tags: [LoRA, PEFT]
+  q: LoRA 原理？与全量微调的区别？参数初始化策略？有什么好处？
+  orig: 腾讯二面亦问“LoRA 细节”
+  from: 美团；字节；快手；腾讯
+  ref: M
+  a: |
+    - **原理**：冻结 W，学习低秩增量 `ΔW = B A`，`A ∈ R^{r×k}`，`B ∈ R^{d×r}`，r ≪ min(d,k)；前向 `h = Wx + (α/r) B A x`。假设是微调所需的权重变化具有低内在秩。
+    - **初始化**：A 用高斯/Kaiming 随机，**B 初始化为 0**，所以训练开始时 ΔW=0，模型与原模型完全一致；反过来（A=0）则 B 无梯度。缩放 α/r 让改变 r 时不必重调学习率（rsLoRA 建议 α/√r）。
+    - **与全量微调的区别**：只训 0.1%–1% 参数；优化器状态和梯度显存大幅下降；但权重和激活显存基本不变（QLoRA 才省权重）；效果在简单适配任务上接近全参，在大量新知识（如继续预训练、复杂代码/数学）上落后，“学得少也忘得少”。
+    - **好处**：省显存与存储（一个底座挂多个适配器，热切换，S-LoRA 多租户服务）；推理时可合并 `W + BA` 无额外延迟；不易灾难性遗忘。
+    - **细节追问**：作用于哪些层（原论文 Q、V；实践中全部线性层效果更好）；r 常取 8–64；学习率比全参大约 10 倍（1e-4 量级）；变体 DoRA（分解幅度与方向）、LoRA+（A、B 不同学习率）、PiSSA（用主奇异向量初始化）。
+  keys:
+    - ΔW = BA 低秩分解，冻结原权重
+    - B=0 初始化保证起点一致
+    - α/r 缩放
+    - 省梯度和优化器状态；可合并无推理延迟
+    - 作用层、秩、学习率、变体等细节
+
+- id: lora-params
+  topic: sft
+  level: 基础
+  tags: [LoRA, 计算]
+  q: Count the parameters of one LoRA adapter —— 一个 LoRA 适配器有多少参数？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  hint: 一个 d×k 矩阵挂 rank r 的 LoRA，参数是 r(d+k)。
+  a: |
+    - 单个矩阵 `W ∈ R^{d×k}`：LoRA 参数 `r·(d + k)`。
+    - 例：Llama 3-8B，D=4096，FFN 14336，32 层，GQA 8 个 KV 头（K/V 输出 1024 维），r=16，挂全部 7 个线性层：
+      - q: 16×(4096+4096)=131,072；o 同 131,072；
+      - k: 16×(4096+1024)=81,920；v 同 81,920；
+      - gate、up: 16×(4096+14336)=294,912 各一；down 同 294,912；
+      - 每层合计 1,310,720；× 32 层 ≈ **41.9M**，约为 8B 的 0.52%。
+    - 只挂 q、v：每层 212,992，共约 6.8M。
+    - 显存：参数本身小，但 Adam 状态和梯度也只针对这些参数，故训练状态极省；激活仍然要存。
+  keys:
+    - 公式 r(d+k)
+    - 注意 GQA 下 K/V 维度更小
+    - 逐层求和再乘层数
+    - 给出数量级（全线性层约 0.5%）
+    - 说明省的是梯度和优化器状态
+
+- id: qlora
+  topic: sft
+  level: 进阶
+  tags: [QLoRA, 显存, 量化]
+  q: QLoRA 相比 LoRA 改了什么？消费级显卡上能省多少显存？
+  orig: 同类题：Fit a 7B fine-tune on a 24 GB GPU（AI Engineering from Scratch）
+  from: 美团（大模型应用实习一面）
+  ref: N1
+  a: |
+    **QLoRA 的三个改动**：
+    1. **4-bit NF4 量化底座**：冻结的底座权重用 NormalFloat4 存储（按正态分布分位数设计量化点，对正态权重信息论最优），计算时反量化为 bf16 再和 LoRA 分支相加；
+    2. **双重量化**：量化常数（每 64 个权重一个 fp32 scale）本身再量化成 8-bit，每参数再省约 0.37 bit；
+    3. **分页优化器**：用 NVIDIA 统一内存，显存尖峰时把优化器状态换出到 CPU，防 OOM。
+    **显存估算（7B）**：
+    - bf16 LoRA：权重 14 GB + 激活等 → 至少 16–20 GB；
+    - QLoRA：权重约 3.5–4 GB + LoRA 参数与 Adam 状态（几十 MB 到几百 MB）+ 激活（取决于序列长度，可用 gradient checkpointing 降低）→ 6–10 GB，**24 GB 卡可轻松跑 7B，48 GB 单卡可跑 65B/70B**（原论文结果）。
+    - 全参 Adam 混合精度约 16 B/参数 → 7B 要 112 GB+。
+    **代价**：反量化带来额外计算，训练速度比 LoRA 慢一些；效果与 16-bit LoRA 接近（论文中持平）。
+  keys:
+    - NF4 量化冻结底座
+    - 双重量化
+    - 分页优化器
+    - 7B 显存从 14GB+ 降到约 4GB 权重，24GB 卡可训
+    - 代价是速度；效果接近 16-bit LoRA
+
+- id: lora-vs-ptuning
+  topic: sft
+  level: 进阶
+  tags: [PEFT, LoRA, Prompt Tuning]
+  also: [[智谱（算法岗，问 LoRA 和 p-tuning v2 的区别、怎么初始化）, ZP2]]
+  q: LoRA vs Prompt Tuning / P-Tuning v2：原理和取舍？
+  orig: 快手二面“LoRA vs Prompt Tuning”；智谱一面“LoRA/P-tuning v2”
+  from: 快手；智谱
+  ref: K
+  a: |
+    - **Prompt Tuning**：只在输入嵌入层前加 k 个可学习的软 token。参数极少，但小模型（<10B）效果差，训练不稳，对初始化敏感。
+    - **Prefix Tuning / P-Tuning v2**：在**每一层**的 K、V 前加可学习前缀（深层提示），在小模型和 NER 等序列标注上也能接近全参微调。P-Tuning（v1）则是用 LSTM/MLP 生成输入层的连续提示。
+    - **LoRA**：改的是权重（低秩增量），不占序列长度，可合并进权重，推理无额外开销；效果通常最好、最稳，是事实标准。
+    - **取舍**：
+      - 推理：前缀方法占用上下文长度和 KV cache，每个请求都要额外计算；LoRA 合并后零开销；
+      - 多任务服务：前缀方法可在同一 batch 混不同任务（只换前缀）；LoRA 需 S-LoRA/Punica 这类多适配器 kernel；
+      - 表达力：LoRA 改变内部变换；提示类方法只能通过注意力影响，能力受限。
+  keys:
+    - Prompt Tuning 只在输入层加软 token
+    - P-Tuning v2 每层加前缀
+    - LoRA 改权重、可合并无推理开销
+    - 前缀占用上下文与 KV
+    - 效果与稳定性 LoRA 通常最好
+
+- id: sft-overfit
+  topic: sft
+  level: 基础
+  tags: [SFT, 过拟合]
+  also: [[MiniMax（后训练岗，问训练轮次与过拟合如何平衡）, MM3]]
+  q: 微调出现过拟合怎么判断、怎么处理？
+  orig: 微调过拟合
+  from: 快手（一面）
+  ref: K
+  a: |
+    - **判断**：训练 loss 持续下降而验证 loss 上升；生成时复述训练样本、模板化回答；下游通用基准下降（灾难性遗忘也是一种“过拟合到新分布”）；对训练集外的同类指令泛化差。
+    - **原因**：数据量小、重复多、多样性差；epoch 太多、学习率太大；模型太大相对任务太简单。
+    - **处理**：
+      - 数据：去重、扩充多样性（改写、不同来源）、混入通用指令数据（如 10%–30%）防遗忘；
+      - 训练：减少 epoch（SFT 常 1–3 个）、降低学习率、早停（按验证集或下游评测选 checkpoint）；
+      - 正则：LoRA（容量小）、dropout、权重衰减、NEFTune（嵌入加噪声）；
+      - 评测：保留独立验证集，定期在通用基准上回归测试。
+  keys:
+    - 训练与验证 loss 背离、复述训练样本
+    - 通用能力下降
+    - 去重与多样化、混入通用数据
+    - 少 epoch、低学习率、早停
+    - LoRA/正则/NEFTune
+
+- id: small-data
+  topic: sft-data
+  level: 基础
+  tags: [SFT, 数据]
+  q: 只有 2000 条数据的微调为什么也能提升准确率？微调数据集从哪来、怎么标注、规模多大合适？
+  from: 小红书
+  ref: M
+  a: |
+    - **为什么够用**：预训练已经学到知识和能力，SFT 主要教**格式、风格、任务约定**，激活已有能力（“表层对齐假说”，LIMA 用 1000 条高质量数据就有不错的对话能力）。窄任务（分类、抽取、固定格式输出）对样本量需求更低。
+    - **数据来源**：线上真实日志（脱敏）、业务专家撰写、开源指令集筛选、强模型合成（self-instruct、蒸馏）再人工校验、已有标注数据改写成指令格式。
+    - **标注**：写清标注规范和示例；多人交叉校验；困难样本由专家仲裁；格式统一（system/user/assistant）；覆盖边界情况和拒答样本。
+    - **规模**：
+      - 格式/风格适配：几百到几千条高质量即可；
+      - 单一领域任务：几千到几万；
+      - 通用助手：数万到百万级（Llama 3 SFT 数据量在百万级），且需多轮迭代；
+      - 原则是质量和多样性优先于数量；做 scaling 实验（500/1k/2k/4k 看曲线是否饱和）决定是否继续标。
+  keys:
+    - SFT 主要激活已有能力、学格式（LIMA）
+    - 数据来源：日志、专家、开源、合成
+    - 标注规范与质量控制
+    - 按任务给出规模量级
+    - 质量多样性优先，做数据量曲线
+
+- id: when-sft-rl
+  topic: sft
+  level: 进阶
+  tags: [SFT, RL, 蒸馏]
+  q: SFT 与 RL 强化学习训练的核心差异？什么时候用 SFT、什么时候用蒸馏、什么时候用 GRPO？
+  from: 美团；阿里
+  ref: M
+  a: |
+    - **核心差异**：SFT 是对固定示范数据做最大似然（模仿，off-policy，只有正样本）；RL 在模型自己生成的数据上按奖励优化（on-policy，有负样本，可超越示范）。SFT 学分布，RL 学目标。
+    - **用 SFT**：冷启动、教新格式或新任务、有高质量示范且示范比模型强时；数据便宜、训练稳定。
+    - **用蒸馏**：有更强的教师模型（尤其推理模型），学生较小；离线蒸馏 = 用教师输出做 SFT；在线蒸馏（on-policy distillation）让学生自己采样、教师逐 token 打分（反向 KL），兼具 on-policy 与稠密信号，比小模型直接 RL 效率高得多（R1 蒸馏小模型优于直接 RL）。
+    - **用 GRPO / RL**：奖励可验证（数学、代码、格式、工具调用成功）或有可靠 RM；模型已具备基本能力（SFT 后能偶尔答对，pass@k>0）；目标是提升可靠性、推理深度或优化难以示范的目标。
+    - **常见组合**：SFT 冷启动 → RL → 拒绝采样回灌 SFT → 再 RL；小模型优先蒸馏。
+  keys:
+    - SFT 模仿固定分布，RL 按奖励优化自身分布
+    - SFT 用于冷启动与新格式
+    - 蒸馏适合有强教师的小模型，含在线蒸馏
+    - RL 需要可验证奖励且模型已有非零成功率
+    - 组合流程
+
+- id: prompt-ft-rag
+  topic: sft
+  level: 基础
+  tags: [选型, RAG, 微调]
+  q: 优化模型效果时，什么时候该调 Prompt、什么时候该直接微调？面对客户需求怎么判断用 RAG 还是微调？
+  from: 阿里
+  ref: M
+  a: |
+    - **先 Prompt**：成本最低、迭代最快。能力模型本身具备，只是没理解要求（格式、语气、步骤） → 改提示、加 few-shot、拆分任务、结构化输出。
+    - **再看缺的是什么**：
+      - 缺**知识**，尤其是私有、更新频繁、需要出处的 → **RAG**（可更新、可溯源、权限可控、成本低）；
+      - 缺**能力或行为模式**（领域写作风格、固定输出格式的稳定性、特定推理套路、工具调用习惯）、提示太长成本高、延迟要求高需要小模型 → **微调**；
+    - **判断依据**：数据是否有、量多少；知识变化频率；是否要求溯源；延迟和成本预算；评测上 prompt 版本与上限差距。
+    - **常见组合**：RAG + 微调（微调模型学会更好地用检索内容、拒答无关内容，如 RAFT）。
+    - 先建评测集，用数据驱动决策。
+  keys:
+    - Prompt 优先，成本最低
+    - 缺知识（私有、易变、需溯源）用 RAG
+    - 缺能力/行为/格式稳定性用微调
+    - 考虑数据、延迟、成本
+    - 可组合；先建评测集
+
+- id: process-outcome
+  topic: rm-adv
+  level: 深挖
+  tags: [PRM, ORM, Agentic RL]
+  q: process reward 和 outcome reward 有什么区别？过程奖励会有什么偏差？
+  orig: process/outcome reward；过程奖励偏差
+  from: 阿里云（AI Infra / Agentic RL 一面）
+  ref: K
+  a: |
+    - **Outcome reward（ORM）**：只看最终结果（答案对错、测试是否通过、任务是否完成）。客观、难 hack（若验证器可靠）、便宜；但稀疏、信用分配难，过程错误但结果蒙对也被奖励。
+    - **Process reward（PRM）**：对每一步打分。稠密、信用分配好，能惩罚“错误推理得到正确答案”，还可用于搜索（best-of-N、beam）。
+    - **过程奖励的偏差**：
+      - **标注偏差**：人工步骤标注贵且主观，“步骤”的切分本身不唯一；
+      - **蒙特卡洛估计偏差**：Math-Shepherd 式用 rollout 正确率估计步骤价值，反映的是“当前策略从这一步能否走到对的答案”，混淆了步骤正确性与策略能力，且噪声大；
+      - **reward hacking**：策略学会生成 PRM 喜欢的步骤形态（大量短步骤、重复无害步骤刷分、避免下结论），DeepSeek-R1 报告中因此未使用 PRM；
+      - **分布漂移**：策略变化后 PRM 失效，需持续重训；
+      - **与结果不一致**：过程分高但结果错。
+    - **实践**：主信号用 outcome，PRM 作辅助（加权小、只做惩罚或用于筛选），或用隐式 PRM、生成式验证器（让模型逐步检查）；Agent 中用里程碑式的中间奖励。
+  keys:
+    - ORM 稀疏但可靠，PRM 稠密
+    - PRM 标注与步骤切分的主观性
+    - 蒙特卡洛估计混淆了策略能力
+    - PRM 易被 hack、分布漂移
+    - 以 outcome 为主、PRM 辅助
+
+- id: opd
+  topic: distill
+  level: 深挖
+  tags: [蒸馏, OPD]
+  q: On-policy distillation（OPD）的动机是什么？数据要怎么过滤？为什么不直接用学生的错误轨迹做 SFT？
+  orig: OPD 动机与过滤；为何不用学生错误轨迹
+  from: 阿里云（AI Infra / Agentic RL 一面）
+  ref: K
+  a: |
+    - **动机**：
+      - 离线蒸馏（教师生成 → 学生 SFT）有**暴露偏差**：学生推理时走到教师没走过的状态，从没学过如何纠错；
+      - RL 是 on-policy 但信号稀疏（每条一个标量）；
+      - OPD 让**学生自己采样**，教师对学生轨迹的每个 token 给出分布或 logprob，最小化逐 token 的反向 KL `KL(π_s ‖ π_t)`：既 on-policy 又稠密，样本效率比 RL 高一个数量级（Thinking Machines、Qwen3 的报告）。
+    - **过滤**：
+      - prompt 难度：去掉学生已经全对（无可学）和教师也做不好的题；
+      - 轨迹：过长、截断、重复、格式坏的轨迹降权或丢弃；
+      - token：教师与学生分歧极大的 token（可能是分词差异或教师自身不确定）裁剪；
+      - 教师自身质量：教师在该领域的准确率要高，否则把错误蒸馏给学生。
+    - **为什么不直接对学生的错误轨迹做 SFT**：SFT 是最大似然，会**强化**错误轨迹本身。OPD 用的是教师在学生轨迹每个前缀上的分布：错误前缀上，教师告诉学生“这一步应该怎么走”，信号是纠正而不是模仿；若只做 SFT 就需要先用教师重写轨迹（变成离线数据，回到暴露偏差）。
+  keys:
+    - 离线蒸馏的暴露偏差
+    - 学生采样、教师逐 token 打分，反向 KL
+    - 兼具 on-policy 与稠密信号
+    - 按难度、轨迹质量、token 分歧过滤
+    - SFT 错误轨迹会强化错误，OPD 是纠正信号
+
+- id: kl-protect
+  topic: rlhf
+  level: 基础
+  tags: [KL, RLHF]
+  q: What the KL penalty in RLHF protects —— RLHF 里的 KL 惩罚在保护什么？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **防 reward hacking**：RM 只在 SFT 分布附近准确，KL 让策略待在 RM 可信的区域内。
+    - **保留能力和流畅性**：防止策略坍缩到少数高分模板、语言退化、遗忘预训练与 SFT 学到的知识（对齐税）。
+    - **保持多样性**：最优解 `π* ∝ π_ref exp(r/β)` 是对参考分布的重新加权而不是 argmax，熵不会塌缩到确定性策略。
+    - **稳定训练**：限制每步与全局漂移，减少优化崩溃。
+    - **β 的权衡**：太大学不到东西，太小容易被 hack；可用自适应 KL（目标 KL 值，控制器调 β）。
+    - 在可验证奖励的推理 RL 中，奖励不会被 hack 的部分 KL 价值下降，常被弱化或去掉。
+  keys:
+    - 让策略留在 RM 可信区域
+    - 保留预训练/SFT 的能力和语言质量
+    - 维持多样性，避免模式坍缩
+    - 稳定训练
+    - β 的权衡与自适应 KL
+
+- id: rm-pairs
+  topic: rm-adv
+  level: 基础
+  tags: [奖励模型, Bradley-Terry]
+  q: Why reward models learn from pairs, not scores —— 奖励模型为什么用成对比较而不是打分训练？
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **标注一致性**：人对绝对分数（1–10 分）的标准因人而异、随时间漂移；“A 比 B 好”这样的相对判断一致性高得多，也更快。
+    - **校准无关**：不同标注者的分数尺度、偏移无法对齐；比较只需要顺序。
+    - **模型形式**：Bradley-Terry 假设 `P(A≻B) = σ(r_A − r_B)`，只学奖励的差值，奖励的绝对偏移不可辨识（也不需要）；这正好符合 RL 中只需要相对好坏（优势）的需求。
+    - **数据效率**：每个 prompt K 个回答排序可展开成 `C(K,2)` 对（InstructGPT 用 K=4–9，并把同一 prompt 的对放在一个 batch 防过拟合）。
+    - **代价**：奖励尺度任意，需要归一化；无法表示“两个都很差”，有些做法加入“差距程度”或允许平局；也可以用绝对评分的方案（如 HelpSteer 多维 Likert 分 + 回归），两者可以结合。
+  keys:
+    - 相对判断比绝对打分一致
+    - 不同标注者尺度不可比
+    - BT 模型只学差值
+    - 排序展开成多对，提高数据效率
+    - 代价：尺度不确定、无法表达同样差
+
+- id: over-refusal
+  topic: rm-adv
+  level: 进阶
+  tags: [安全对齐, 排障]
+  q: Your model started refusing benign requests after a safety-training round. What do you investigate?
+  from: techinterview.org（海外后训练岗专题）
+  ref: T
+  a: |
+    - **量化**：在过度拒答基准（XSTest、OR-Bench）和真实流量的良性请求上统计拒答率，与上一版对比；找出哪些类别上升（医疗、安全研究、含敏感词的普通请求）。
+    - **数据**：
+      - 安全数据中拒答样本比例太高、缺少“看起来敏感但应该回答”的**对照样本**（borderline helpful）；
+      - 拒答触发依赖表面关键词（“kill a process”）；
+      - 安全 RM 和有用性 RM 的权重失衡；
+    - **训练**：安全轮的学习率/步数过大，KL 太小；DPO 中 rejected 是“回答了”，模型学到“回答 = 坏”。
+    - **修复**：补充良性但敏感的对照数据；用双 RM 并调权重或用 Llama 2 式的阈值组合；采用更细的策略（部分回答、给安全提示而不是直接拒绝）；rule-based reward（OpenAI 的 RBR）对拒答风格打分；回滚或降低安全数据比例后重新训练。
+    - **回归测试**：把这批误拒样本加入固定评测集，安全与有用性两条线同时看。
+  keys:
+    - 用过度拒答基准与真实流量量化
+    - 检查是否缺少良性-敏感对照样本
+    - 关键词式表面触发
+    - 安全/有用奖励或数据配比失衡
+    - 补数据、调权重、加回归测试
+
+- id: reasoning-switch
+  topic: reasoning
+  level: 进阶
+  tags: [Qwen3, 推理模型, 混合推理]
+  q: Qwen3 是如何实现推理 / 非推理模式切换的？还有哪些结构改进？
+  orig: 腾讯一面亦考“混合推理模式”
+  from: 抖音；腾讯
+  ref: M
+  a: |
+    - **同一个模型、两种模式**：通过对话模板控制。用户在 prompt 中加 `/think` 或 `/no_think`（或 chat template 的 `enable_thinking` 参数），非思考模式输出空的 `<think></think>` 块，直接回答。
+    - **训练流程（四阶段）**：
+      1. 长 CoT 冷启动 SFT；
+      2. 推理 RL（GRPO，规则奖励）；
+      3. **思考模式融合**：把思考数据和非思考数据（带 `/no_think` 标记、空思考块）混合 SFT，让模型同时掌握两种模式；
+      4. 通用 RL：指令遵循、格式、Agent、偏好等，强化两种模式的切换和稳定性。
+    - **思考预算**：融合后模型能在中途被截断思考并给出答案，可设置 thinking budget 控制 token 数，性能随预算平滑变化。
+    - **结构改进**：GQA、SwiGLU、RoPE、RMSNorm 延续；**去掉 QKV bias**，引入 **QK-Norm**；MoE 模型 128 专家激活 8 个、无共享专家、global-batch 负载均衡；小模型通过强到弱蒸馏（离线 + 在线）获得。
+    - 后来的 Qwen3-2507 又把 Instruct 与 Thinking 拆成两个独立模型（混合模式在部分任务上互相拖累）。
+  keys:
+    - /think 与 /no_think，空 think 块
+    - 思考模式融合阶段的混合 SFT
+    - 思考预算可控
+    - QK-Norm、去 QKV bias、MoE 配置
+    - 小模型强到弱蒸馏；2507 拆分为两个模型
+
+- id: forgetting
+  topic: sft
+  level: 基础
+  tags: [灾难性遗忘]
+  q: 从技术角度看，大模型的「遗忘」现象是什么？
+  from: 拼多多
+  ref: M
+  a: |
+    - **灾难性遗忘**：在新数据/任务上继续训练后，原有能力或知识下降。原因是参数共享：新任务的梯度改动了承载旧知识的参数，而训练中没有旧数据约束。
+    - **表现**：领域微调后通用对话、数学、代码、安全性下降；指令遵循变差；继续预训练后对话格式能力丢失。
+    - **影响因素**：学习率、训练步数、新旧数据分布差距、全参 vs LoRA（LoRA“学得少也忘得少”）、模型规模（大模型更抗遗忘）。
+    - **缓解**：
+      - 数据回放：混入一定比例的原预训练/通用指令数据；
+      - 正则：KL 约束到原模型、EWC（按 Fisher 信息约束重要参数）、L2-SP；
+      - 参数隔离：LoRA/Adapter、只训部分层；
+      - 训练策略：小学习率、少步数、学习率重新 warmup（继续预训练时）；
+      - 模型合并：训练后与原模型做权重插值（WiSE-FT）或 task arithmetic；
+      - RL 天然遗忘更少（on-policy 数据与原分布接近）。
+    - 另一种“遗忘”：上下文中的长距离信息遗忘（lost in the middle），是推理时问题，与训练遗忘不同。
+  keys:
+    - 定义：新训练覆盖旧能力
+    - 原因：共享参数、无旧数据约束
+    - 数据回放
+    - 正则/参数隔离/小学习率
+    - 模型合并；RL 遗忘更少
+
+- id: ft-eval
+  topic: sft
+  level: 基础
+  tags: [评测]
+  q: 如何评估微调前后的提升？判断训练是否达到预期主要看哪些指标？
+  orig: 同类题：How do you evaluate a post-trained model?（techinterview）
+  from: 字节
+  ref: M
+  a: |
+    - **目标任务**：构建与线上分布一致的独立测试集（不与训练集重叠、去重检查），按任务指标评估：准确率/F1、通过率（代码）、格式合规率、工具调用成功率；生成类用 LLM-as-judge（固定裁判、对位置偏差做交换）+ 人工抽检。
+    - **对比基线**：微调前模型 + 好的 prompt、few-shot、RAG 等方案，确认收益来自训练。
+    - **通用能力回归**：MMLU、GSM8K、HumanEval、IFEval、安全基准等，确认没有显著遗忘。
+    - **训练过程指标**：训练/验证 loss 曲线、验证集指标随 checkpoint 变化（选最优而非最后）、生成长度分布。
+    - **统计可靠性**：测试集足够大，报置信区间或多次采样方差；对比用配对检验。
+    - **线上**：A/B 测试、用户满意度、转化、人工质检；延迟与成本。
+    - **预期判断**：事先定好验收阈值（如目标任务 +X 点、通用能力降幅 <Y），而不是看到结果再解释。
+  keys:
+    - 与线上一致、去重的独立测试集
+    - 与 prompt/RAG 等基线对比
+    - 通用能力回归评测
+    - 按 checkpoint 选模型、看统计显著性
+    - 线上 A/B 与事先设定的验收标准
+
+- id: agentic-reward
+  topic: agentic
+  level: 深挖
+  tags: [Agentic RL, 奖励设计, 用户模拟器]
+  q: Agentic RL：设计思路？SFT 到什么阶段可以做 RL？长对话 / 多轮如何做 reward（何时用模型、何时用规则）？如何评估？
+  orig: 阿里云一面亦问“多轮双层 reward”“user simulator 过拟合”
+  from: 字节；阿里云
+  ref: M
+  a: |
+    - **设计**：定义环境（工具、沙箱、状态）、动作（工具调用/回复）、观测（工具返回）、终止条件；rollout 是多轮交互，工具返回 token 不参与 loss（mask 掉）；需要异步、可并行的环境服务。
+    - **何时开始 RL**：SFT 后模型能稳定遵循工具调用格式、在训练任务上有非零成功率（pass@k > 0，最好 pass@1 在 10%–70% 区间），否则奖励全零学不到。
+    - **奖励**：
+      - **规则**：可验证的结果——任务完成状态比对（数据库终态、单测、答案匹配）、格式合法性、工具调用是否报错；优先用规则，难 hack；
+      - **模型**：开放式目标（回答质量、用户满意度、对话礼貌）用 RM 或 LLM-judge（rubric 打分）；
+      - **双层 reward**：轨迹级的结果奖励 + 轮次级的过程奖励（每轮工具调用是否合理、是否推进任务），过程奖励权重小，避免刷分；
+      - 惩罚：轮数/token 成本、危险操作。
+    - **用户模拟器**：多轮客服等场景用 LLM 扮演用户。风险是策略**过拟合模拟器**的固定说话方式和漏洞；对策：多个模拟器、不同人设与随机性、定期用真实对话校准、留出不同模拟器做评测、最终转真人/A-B 验证。
+    - **评估**：任务成功率（pass^k 衡量一致性，τ-bench）、平均轮数与成本、工具错误率、真实用户 A/B、安全违规率。
+  keys:
+    - 环境/动作/观测定义，工具返回 token 不算 loss
+    - SFT 后需非零成功率才开始 RL
+    - 规则奖励优先，开放目标用 RM/judge
+    - 轨迹级 + 轮次级双层奖励
+    - 用户模拟器过拟合的对策与评估指标
+
+# ---- 大厂亲历面经：智谱 / MiniMax ----
+
+- id: dpo-intuition
+  topic: dpo
+  level: 进阶
+  tags: [DPO, 智谱]
+  q: DPO训练loss的直观含义
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  hint: 把 β·log(π/π_ref) 看成“隐式奖励”。
+  a: |
+    - `β log(π_θ(y)/π_ref(y))` 是模型相对参考模型给回答 y 的**隐式奖励**：概率比 ref 抬高了多少。
+    - loss 是 `−log σ(r̂_w − r̂_l)`：一个二分类交叉熵，让“chosen 的隐式奖励高于 rejected”的概率尽量接近 1。也可看成在偏好对上训练一个奖励模型，而这个奖励模型就是策略本身。
+    - **数值含义**：初始 margin=0，loss=ln2≈0.693；loss 下降说明模型在训练对上排序越来越对；margin 很大后 σ 饱和、梯度变小（自带难例加权，已经排对的对样本贡献少）。
+    - **β 的含义**：KL 约束强度。β 大，偏离 ref 的代价大，同样的 loss 对应更小的概率变化。
+    - **不要误读**：loss 降不等于 chosen 的概率升高，可能是 rejected 降得更多（见“chosen 也下降”现象）；训练准确率高不等于生成更好，需看生成评测。
+  keys:
+    - β log(π/π_ref) 是隐式奖励
+    - loss 是偏好二分类的交叉熵
+    - 初始值 ln2，margin 增大时梯度变小
+    - β 控制偏离 ref 的代价
+    - loss 降不代表 chosen 概率升，要看生成评测
+
+- id: why-dpo-not-sft
+  topic: dpo
+  level: 进阶
+  tags: [DPO, SFT, 智谱]
+  q: 为啥不直接SFT，非要搞DPO
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  a: |
+    - **SFT 只有正样本**：最大化 chosen 的似然，模型不知道“哪里错了”。很多错误回答和正确回答高度相似（Agent 中只差一个工具参数、一个步骤顺序），SFT 无法压低这些高概率的错误模式。
+    - **DPO 利用对比信号**：同时提高 chosen、压低 rejected，梯度集中在两者**不同的 token** 上，正好针对模型自己容易犯的错。
+    - **数据来源匹配**：rejected 通常来自模型自己的采样（on-policy 的失败轨迹），DPO 等于直接纠正当前模型的错误分布；SFT 的示范数据可能和模型分布差别大。
+    - **KL 约束**：DPO 隐含对 ref 的约束，不容易像多轮 SFT 那样遗忘原有能力。
+    - **什么时候还是 SFT**：没有可信的负样本；需要教全新格式/能力；冷启动阶段。实践常是 SFT 后接 DPO，或 DPO 加一项 chosen 的 NLL。
+    - **面试补充**：说清楚自己的实验对比（SFT vs SFT+DPO 在评测上的差距、bad case 类型变化）最有说服力。
+  keys:
+    - SFT 无负样本，无法压低相似的错误模式
+    - DPO 的梯度集中在 chosen 与 rejected 不同的 token
+    - rejected 来自模型自身采样，直接纠错
+    - 隐含 KL 约束，遗忘较少
+    - SFT 仍适合冷启动；常组合；用自己的实验对比佐证
+
+- id: neg-construct
+  topic: dpo
+  level: 进阶
+  tags: [DPO, 数据, Agent, 智谱]
+  q: 负样本构造逻辑
+  orig: 智谱面试官在 DPO 项目深挖中追问
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  a: |
+    - **on-policy 采样 + 判定**：用当前模型对同一任务多次采样，按规则/环境结果（任务是否完成、工具是否报错、答案是否正确）或 RM 打分，得分低的作为 rejected。负样本贴近模型真实错误分布，效果最好。
+    - **难负样本**：和 chosen 很像但关键处错（错误的工具名/参数、步骤顺序颠倒、遗漏约束），区分度高；太容易的负样本（乱码、明显跑题）信号弱，DPO 很快饱和。
+    - **人工/规则扰动**：对正确轨迹做受控扰动（替换参数、删除一步、注入幻觉事实），覆盖特定错误类型；但分布可能不自然，需控制比例。
+    - **配对要求**：同一 prompt、同一上下文；尽量控制长度差，否则模型学到“长/短”捷径；避免 chosen 与 rejected 只差格式。
+    - **质量控制**：抽检确认 rejected 真的更差（标签噪声对 DPO 伤害大）；平局和差距不明的对丢掉；多轮 Agent 中可以从**第一个出错的步骤**截断构造步级偏好对（共享前缀，只比较分歧处）。
+  keys:
+    - 当前模型多次采样，按环境结果/RM 判低分为负样本
+    - 难负样本：与正样本相似但关键处错误
+    - 受控扰动构造特定错误类型
+    - 同一上下文、控制长度差
+    - 抽检标签、多轮从首个错误步截断构造
+
+- id: why-grpo
+  topic: rlvr
+  level: 进阶
+  tags: [GRPO, PPO, Agent, 智谱]
+  q: 为啥选GRPO？对比过其他算法吗？
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  a: |
+    - **选 GRPO 的常见理由**：任务有可验证的结果奖励（Agent 任务完成、答案正确）；不需要训练 critic，省一个模型的显存和调参；组内相对优势对奖励尺度不敏感；生态（verl、OpenRLHF）成熟。
+    - **对比的对象和结论要能说出**：
+      - vs **PPO**：PPO 有 critic，逐 token 信用分配更好，但 critic 在稀疏终止奖励下难学、成本高；
+      - vs **DPO / 迭代 DPO**：离线、无探索，适合已有偏好数据；GRPO 在线采样，可超越数据；
+      - vs **RLOO / REINFORCE++**：同为无 critic；RLOO 基线无偏；REINFORCE++ 用全局归一化，减少小组 std 带来的偏置；
+      - vs **DAPO / GSPO**：在 GRPO 基础上修熵塌缩、长度偏置、MoE 稳定性。
+    - **Agent 长轨迹的问题**：多轮工具调用的轨迹长度差异大，组内比较不够公平，结果奖励的信用分配也粗；有报道称智谱后续旗舰模型在 Agent RL 中改用带价值网络的 PPO 路线（以官方技术报告为准）。回答时可提这个取舍：轨迹越长、越需要细粒度信用分配，critic 的价值越大。
+    - **最有说服力**：给出自己的对比实验（同样算力下的奖励曲线、评测分、稳定性）。
+  keys:
+    - 可验证奖励、无 critic 省显存、对奖励尺度不敏感
+    - 与 PPO 的信用分配/成本对比
+    - 与 DPO 的在线/离线对比
+    - 与 RLOO/REINFORCE++/DAPO/GSPO 的区别
+    - 长轨迹 Agent 下 critic 的价值；用实验佐证
+
+- id: train-config
+  topic: sft
+  level: 基础
+  tags: [训练配置, 智谱]
+  q: 训练参数设置&资源配置细节
+  orig: 智谱面试官在项目深挖中要求讲清楚训练参数与资源配置
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  hint: 准备一张自己项目的“配置卡”：模型、数据量、卡数、时长、超参。
+  a: |
+    面试官想确认你真的跑过实验。按这个清单准备，数字要对得上：
+    - **模型与方法**：底座及参数量、全参/LoRA（r、α、目标层）、精度（bf16）、最大长度、是否 packing。
+    - **数据**：条数和 token 数、来源与配比、训练 epoch。
+    - **超参**：学习率（全参 SFT 常 1e-5 到 2e-5，LoRA 1e-4 到 2e-4，DPO 5e-7 到 5e-6，RL 1e-6 量级）、调度（cosine + warmup 3%）、全局 batch（样本数和 token 数）、权重衰减、梯度裁剪；DPO 的 β；RL 的组大小 G、rollout 温度、KL 系数、clip ε、每批更新次数。
+    - **资源**：卡型与卡数（如 8×A800 80G）、并行策略（ZeRO-3 / FSDP、TP）、gradient checkpointing、训练时长、吞吐（tokens/s/GPU）、MFU。
+    - **能算账**：例如 7B 全参 SFT，bf16 + Adam 每参数约 16 字节 → 112 GB 状态，8 卡 ZeRO-3 每卡约 14 GB，再加激活；训练时间 ≈ `6 × 参数量 × token 数 / (卡数 × 峰值 FLOPS × MFU)`。
+    - **为什么这样设**：学习率怎么扫出来的、batch 为什么这么大、遇到 OOM/发散怎么调。
+  keys:
+    - 底座、方法、精度、长度
+    - 数据量与配比
+    - 学习率/batch/调度等超参与 RL 特有超参
+    - 卡数、并行策略、时长、吞吐
+    - 能用公式算显存与训练时间，并解释取值理由
+
+- id: badcase
+  topic: sft-data
+  level: 基础
+  tags: [项目深挖, 智谱]
+  q: 训了几版模型？印象最深的bad case是啥？
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  a: |
+    考察你是否有“数据—训练—评测”的迭代闭环。回答结构：
+    1. **版本线**：v1 基线（如 SFT）→ v2 改了什么（数据清洗/新增数据类型）→ v3（DPO/RL）……每版的关键改动与评测数字。
+    2. **一个具体 bad case**：输入是什么、模型输出了什么、正确行为是什么。好的例子：工具参数幻觉、循环调用同一工具、长链路中途忘记目标、格式漂移导致解析失败、奖励被 hack（如提前声明“任务完成”）。
+    3. **根因分析**：数据（缺少此类样本、标注错误、负样本太容易）、训练（长度偏置、mask 错误）、推理（温度、截断）、评测（判定规则漏洞）。
+    4. **修复与验证**：针对性补数据/改奖励/改 mask；加入回归测试集；修复后指标变化，是否引入新问题。
+    5. **收获**：从中总结的通用经验。
+  keys:
+    - 交代版本迭代与每版改动和指标
+    - 给出具体的输入输出
+    - 有根因分析
+    - 修复方法与验证结果
+    - 加入回归集、总结通用经验
+
+- id: why-sft-first
+  topic: sft
+  level: 基础
+  tags: [SFT, RL, MiniMax]
+  q: SFT 的作用是什么？为什么通常先做 SFT 再做强化学习？
+  from: MiniMax（后训练 / SFT / RL 方向，亲历）
+  ref: MM2
+  a: |
+    - **SFT 的作用**：把基座从“续写”变成“按指令回答”：学会对话格式、chat template、输出结构（思考标签、工具调用 JSON）、风格与安全边界；激活预训练中已有的能力；注入少量新任务示范。
+    - **为什么先 SFT 再 RL**：
+      1. **探索效率**：RL 靠自己采样找到正奖励。基座连格式都不对时成功率接近 0，奖励全零学不到（组内无差异）；SFT 把 pass@k 提到非零区间。
+      2. **格式与可读性**：R1-Zero 纯 RL 可行，但输出可读性差、语言混杂，所以 R1 加了冷启动 SFT。
+      3. **稳定性与成本**：SFT 便宜稳定，RL 贵且不稳定；把能用示范教会的部分交给 SFT，RL 专注于示范难以表达的目标（可靠性、长推理、权衡）。
+      4. **参考模型**：SFT 模型作为 RL 的 ref 和初始化。
+    - **注意**：SFT 过度（太多 epoch、过拟合固定模式）会降低多样性和熵，反而限制 RL 探索；SFT 数据应接近 RL 想要的行为分布。
+  keys:
+    - SFT 教格式、模板、风格，激活能力
+    - RL 需要非零成功率才能有信号
+    - R1-Zero 可读性问题说明冷启动价值
+    - SFT 便宜稳定，RL 专注难以示范的目标
+    - SFT 过度会压低多样性、限制 RL
+
+- id: grpo-dpo-code
+  topic: rlvr
+  level: 进阶
+  tags: [GRPO, DPO, 工程实现, MiniMax]
+  q: GRPO 和 DPO 在代码实现上的区别
+  from: MiniMax（后训练 / SFT / RL 方向，亲历）
+  ref: MM2
+  a: |
+    | 环节 | DPO | GRPO |
+    |---|---|---|
+    | 数据 | 离线 (prompt, chosen, rejected) 三元组 | 只要 prompt + 奖励函数，训练中在线生成 |
+    | 模型 | 策略 + 冻结 ref（ref logp 可预计算） | 策略 + ref（若有 KL）+ 推理引擎（vLLM/SGLang）做 rollout + 奖励函数/RM |
+    | 每步流程 | 前向 chosen 与 rejected，求序列 logp 和 → 算 margin → loss | 采样 G 条 → 打分 → 组内标准化得优势 → 记录 old logp → 多个 mini-batch 用 clip 目标更新 |
+    | logp | 序列级求和（mask prompt） | token 级，需要 old logp、ref logp、当前 logp 三份 |
+    | 损失 | `−log σ(β(Δ_w − Δ_l))` | `−min(ρA, clip(ρ)A) + β·KL_k3`，token/序列聚合方式要选 |
+    | 工程难点 | 简单，像 SFT；batch 内拼接 chosen/rejected | 训推引擎权重同步、生成长尾、显存在训练与推理间切换（colocate 或分离）、训推 logprob 不一致、动态采样 |
+    - 可以给出核心伪代码：DPO 是一个 loss 函数；GRPO 是一个“生成—打分—优势—更新”的循环，复杂度主要在系统层。
+  keys:
+    - DPO 离线三元组，GRPO 在线生成
+    - DPO 需策略与 ref，GRPO 还需推理引擎和奖励函数
+    - DPO 序列级 logp，GRPO token 级三份 logp
+    - 写出两者损失
+    - GRPO 的系统难点：权重同步、长尾、训推不一致
+
+- id: sft-loss-flat
+  topic: sft
+  level: 进阶
+  tags: [SFT, 排障, MiniMax]
+  q: 训 SFT 时 loss 不降怎么办
+  from: MiniMax（后训练 / SFT / RL 方向，亲历）
+  ref: MM2
+  a: |
+    分三类排查，从便宜到贵：
+    - **代码/数据管线 bug**（最常见）：
+      - labels 全被 mask（ignore_index 用错、模板匹配不到 assistant 起始位置）→ 有效 token 数为 0 或很少；
+      - chat template 与底座不匹配、特殊 token 没加入词表或嵌入未训练；
+      - labels 没有正确错位（HF 模型内部已做 shift，又手动 shift 一次）；
+      - 数据被打乱错配（输入和回答不对应）、截断把回答切没了。
+      - 检查方法：打印一条样本解码后的 input 和被计算 loss 的 token；**对几十条样本过拟合**，loss 应降到接近 0。
+    - **优化设置**：学习率过小或过大（过大会先降后平或震荡）、warmup/调度配置错误（学习率一直为 0）、参数被冻结（LoRA 未生效、`requires_grad=False`）、梯度裁剪过紧、梯度累积和 loss 归一化错误、混合精度溢出（fp16 未开 loss scaling）。
+    - **数据本身**：loss 已经接近底座在该分布上的水平（高质量数据本来 loss 就低，下降空间小）；数据噪声大或输出近乎随机（不可学习）；任务超出模型能力。
+    - 还要区分“训练 loss 不降”和“验证 loss 不降”：后者多为过拟合或分布不一致。
+  keys:
+    - 检查 label mask 与模板是否正确
+    - 打印解码样本、小样本过拟合测试
+    - 学习率/调度/冻结/梯度累积/精度设置
+    - 数据本身已接近下限或不可学习
+    - 区分训练与验证 loss
+
+- id: ppo-unstable
+  topic: rlhf
+  level: 进阶
+  tags: [PPO, 排障, MiniMax]
+  q: PPO 训练不稳定时有哪些排查手段
+  orig: 考点整理帖中的原话为话题概括，非逐字题面
+  from: MiniMax（后训练岗）
+  ref: MM3
+  also: [[MiniMax（后训练岗，亲历：PPO/GRPO/DPO 公式推导和落地坑，训练中 loss 变成 0 怎么处理）, MM2]]
+  a: |
+    - **先看指标定位**：奖励曲线、KL（对 ref）、approx KL 与 clip fraction（对 old）、熵、响应长度、value loss 与解释方差、梯度范数；看哪个先异常。
+    - **常见原因与处理**：
+      - **critic 没训好**：优势噪声大 → critic 预热、value clipping、调 GAE λ（VAPO 中 critic 与 actor 用不同 λ）；
+      - **步长过大**：KL/clip fraction 飙升 → 降学习率、减少每批更新轮数、减小 ε、增大 batch；
+      - **奖励尺度**：RM 分数漂移、量级大 → 奖励归一化/白化、裁剪；优势按 batch 标准化；
+      - **KL 失控**：β 太小策略漂远、太大学不动 → 自适应 KL；
+      - **熵塌缩**：clip-higher、熵正则、提高采样温度；
+      - **长度爆炸/截断**：长度惩罚、超长软惩罚、检查 EOS 处理；
+      - **训推不一致**：vLLM 与训练框架的 logprob 差异 → 重要性修正（TIS）、对齐精度；
+      - **数值**：bf16 下 logprob/softmax 用 fp32；检查 NaN。
+    - **“loss 变成 0”**：多为所有组优势为 0（全对/全错，GRPO）、mask 全零、奖励函数恒定返回一个值，或 KL 系数和 clip 导致梯度被全部截断；先统计有效 token 和非零优势比例。
+  keys:
+    - 先看奖励、KL、clip fraction、熵、长度、value loss
+    - critic 预热与 value clipping
+    - 降学习率/更新轮数，奖励归一化
+    - 熵塌缩、长度、训推不一致等专项处理
+    - loss 为 0 时检查优势为零、mask、奖励恒定
+
+- id: rm-generalize
+  topic: rm-adv
+  level: 进阶
+  tags: [奖励模型, 评测, MiniMax]
+  q: reward model 的泛化能力如何评估
+  orig: 考点整理帖中的话题概括
+  from: MiniMax（后训练岗）
+  ref: MM3
+  a: |
+    - **留出偏好准确率**：在不同来源、不同时间、不同策略生成的偏好对上测准确率，特别是**由当前/未来策略生成**的样本（RM 在 RL 中面对的正是这种分布）。
+    - **公开基准**：RewardBench / RewardBench 2、RM-Bench（对细微内容差异和风格偏置敏感性）、JudgeBench；按类别（聊天、困难聊天、安全、推理、代码）看。
+    - **偏置探针**：同内容改长度、加格式/emoji、加自信语气、交换位置，看分数是否变化（长度相关性、风格敏感度）。
+    - **校准**：预测偏好概率与实际一致率是否对应；对平局/难样本是否给出接近 0.5。
+    - **下游最重要**：用 RM 做 best-of-N 或 RL，金标准奖励（人工或更强裁判）是否随代理奖励一起上升；画 over-optimization 曲线，RM 越鲁棒，背离出现得越晚。
+    - **集成分歧**：多个 RM 分歧大的样本是分布外信号。
+  keys:
+    - 在新策略生成的分布外偏好对上测准确率
+    - 公开基准分类别
+    - 长度/格式/位置偏置探针
+    - 校准
+    - 用 best-of-N/RL 下游验证、over-optimization 曲线
+
+- id: pref-agreement
+  topic: rm-adv
+  level: 基础
+  tags: [偏好数据, 标注, MiniMax]
+  q: RLHF 中偏好数据的标注一致性怎么控制
+  orig: 考点整理帖中的话题概括；同类题：How do you collect high-quality preference data?（techinterview）
+  from: MiniMax（后训练岗）
+  ref: MM3
+  a: |
+    - **标注规范**：明确维度与优先级（先正确/安全，再有用，再风格），给大量正反例和边界案例；对“两者都差/差不多”有明确选项。
+    - **培训与准入**：试标考核、与金标准对比，合格才上岗；领域题用领域专家。
+    - **度量一致性**：多人重叠标注一部分样本，计算 Cohen's / Fleiss' kappa 或成对一致率；监控每个标注者与多数意见/金标准的一致率，持续偏离者复训或剔除。
+    - **埋金标准题**：随机插入已知答案的样本做质检。
+    - **聚合**：多数投票、按标注者可靠性加权（Dawid-Skene）；低一致的样本丢弃或交给专家仲裁。
+    - **流程**：盲标（隐藏模型来源）、随机化左右位置；定期校准会议更新指南。
+    - **模型辅助**：用强模型预标/给出理由，人工复核，提高一致性（但要防止人被模型锚定）。
+    - 现实参考：通用对话偏好的人与人一致率常只有 60%–75%，RM 的准确率上限也受此限制。
+  keys:
+    - 清晰的标注规范与优先级
+    - 培训、试标、准入
+    - 重叠标注计算一致性指标、埋金标准题
+    - 多数投票/可靠性加权、低一致样本处理
+    - 盲标与位置随机；一致率上限的认识
+
+- id: vertical-posttrain
+  topic: sft
+  level: 深挖
+  tags: [场景设计, MiniMax]
+  q: 有限算力下提升模型在某个垂直任务上的表现，会怎么设计后训练流程
+  orig: 考点整理帖称其为开放题
+  from: MiniMax（后训练岗）
+  ref: MM3
+  a: |
+    1. **先定评测**：与业务一致的测试集 + 验收指标 + 通用能力回归集。没有评测，后面都是盲调。
+    2. **基线**：选合适大小的底座（够用就好，优先已有对话能力的 instruct 模型）；先试 prompt、few-shot、RAG，量化差距。
+    3. **数据**：收集真实任务输入；用强模型（或专家）生成高质量回答，规则 + 模型过滤；小而精（几千到几万条），混入少量通用数据防遗忘。
+    4. **SFT**：LoRA/QLoRA 或小模型全参，1–3 epoch，按验证集选 checkpoint。
+    5. **偏好/RL（视算力）**：
+       - 算力紧：拒绝采样微调（RFT：多次采样、用规则或判别器选对的再 SFT）、DPO（负样本来自自身采样），都不需要在线 RL 的复杂系统；
+       - 有可验证奖励且有余力：小规模 GRPO，难度筛选 + 动态采样提高样本效率。
+    6. **蒸馏**：若允许，用大模型做教师进行离线或在线蒸馏，比小模型直接 RL 更省。
+    7. **迭代**：bad case 分析 → 针对性补数据 → 回归测试；部署前量化并复测精度。
+    - 核心原则：把算力花在数据质量和评测上，而不是大模型或长时间训练。
+  keys:
+    - 先定评测与验收标准
+    - 先试 prompt/RAG 作基线
+    - 小而精的数据、混通用数据
+    - LoRA SFT + RFT/DPO 等省算力的对齐方式
+    - 蒸馏与 bad case 迭代
+
+- id: sft-data-clean
+  topic: sft-data
+  level: 基础
+  tags: [数据清洗, 合成数据, MiniMax]
+  q: 数据清洗时，你如何筛选低质量样本？用过哪些启发式规则或模型过滤？
+  orig: 同一场面试还问：数据合成 pipeline 是怎么设计的？有没有采买过外部数据？
+  from: MiniMax（后训练 / SFT / RL 方向，亲历）
+  ref: MM2
+  also: [[MiniMax（后训练岗：SFT 阶段的数据如何清洗与配比）, MM3], [MiniMax（大语言模型算法二面：数据集构建细节）, MM1]]
+  a: |
+    **启发式规则**：
+    - 长度过短/过长、截断、空回答；
+    - 格式：JSON/代码能否解析、Markdown 是否闭合、模板角色是否完整；
+    - 重复：n-gram 重复率、整句复读；
+    - 语言：语言识别与目标语言一致、乱码比例、特殊字符比例；
+    - 内容：拒答模板（“作为 AI 模型”）、敏感/不安全内容、含 PII；
+    - 去重：精确哈希 + MinHash 近重复，**与评测集做污染检查**。
+    **模型过滤**：
+    - LLM-as-judge 按 rubric 打分（正确性、完整性、指令遵循），只保留高分；
+    - 可验证任务：执行代码/单测、数学答案比对；
+    - 奖励模型打分；困惑度（太低可能是模板化，太高可能是噪声）；
+    - **难度/价值**：用小模型的回答 loss 或通过率估计难度，IFD（指令跟随难度）、去掉模型已经会的；
+    - 多样性：embedding 聚类后按簇采样，避免某类任务过多。
+    **合成 pipeline**：种子任务 → 指令扩写/演化（Evol-Instruct）→ 强模型生成回答（多次采样）→ 验证与过滤 → 人工抽检 → 配比。外部采买数据要先小规模试训看收益，并做许可和污染检查。
+  keys:
+    - 长度、格式、重复、语言等规则
+    - 精确与近似去重、评测污染检查
+    - LLM-judge / RM / 执行验证打分过滤
+    - 难度与多样性筛选
+    - 合成 pipeline 的各步骤与外采数据的验证

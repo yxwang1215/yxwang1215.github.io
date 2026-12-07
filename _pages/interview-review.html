@@ -1,0 +1,199 @@
+---
+permalink: /interview/review/
+title: "大模型面试 · 记忆卡片"
+excerpt: "按艾宾浩斯遗忘曲线安排复习的大模型面试题卡：先默写答案，再对照要点自评，系统据此决定下次什么时候再考你。"
+description: "Spaced-repetition flashcards for LLM interviews, built from public interview reports of ByteDance, Zhipu, MiniMax, Moonshot, DeepSeek, Alibaba, Tencent and others."
+author_profile: false
+wide: true
+page_class: "review-page"
+extra_css:
+  - /assets/css/review.css?v=20261206-rv1
+extra_js:
+  - /assets/js/review-core.js?v=20261206-rv1
+  - /assets/js/review.js?v=20261206-rv1
+---
+{%- assign meta = site.data.interview.meta -%}
+{%- assign cards = site.data.interview.cards -%}
+{%- assign total = 0 -%}
+{%- for did in meta.order -%}{%- if cards[did] -%}{%- assign total = total | plus: cards[did].size -%}{%- endif -%}{%- endfor -%}
+
+<header class="rv-hero">
+  <p class="rv-hero__eyebrow"><a href="{{ '/interview/' | relative_url }}">← 大模型面试复习手册</a> · <a href="{{ '/interview/oj/' | relative_url }}">手撕 OJ</a> · <a href="{{ '/interview/learn/' | relative_url }}">图文教程</a></p>
+  <h1>记忆卡片</h1>
+  <p class="rv-hero__lead">
+    {{ total }} 张卡片，题目来自字节、智谱、MiniMax、月之暗面、DeepSeek、阿里、腾讯、美团等公司的公开面经，每张都标了出处；参考答案是本站自己写的。
+    复习按考试的流程走：先看题默写答案，再对照参考答案逐条勾选答到的要点，最后自评。
+    系统按艾宾浩斯遗忘曲线安排下次复习：答得好，间隔拉长（1 天 → 3 天 → 7 天 → 半个月 → …）；答不上来，10 分钟后再考。
+  </p>
+  <div class="rv-stats" aria-live="polite">
+    <span><b data-rv-stat="due">0</b>今天到期</span>
+    <span><b data-rv-stat="new">0</b>今天还可学新卡</span>
+    <span><b data-rv-stat="seen">0</b>已学过</span>
+    <span><b data-rv-stat="mature">0</b>已牢固（间隔 ≥ 21 天）</span>
+    <span><b data-rv-stat="streak">0</b>连续打卡天数</span>
+  </div>
+</header>
+
+<section class="rv-setup" aria-labelledby="rv-setup-title">
+  <h2 id="rv-setup-title" class="rv-visually-hidden">选择复习范围</h2>
+  <div class="rv-filter">
+    <span class="rv-filter__label">方向</span>
+    <div class="rv-chips" role="group" aria-label="按方向筛选" data-rv-group="dir">
+      <button type="button" class="rv-chip is-on" data-rv-val="all">全部</button>
+      {%- for did in meta.order -%}{%- if cards[did] -%}{%- assign d = site.data.interview[did] -%}
+      <button type="button" class="rv-chip" data-rv-val="{{ did }}">{{ d.title }} <small>{{ cards[did].size }}</small></button>
+      {%- endif -%}{%- endfor -%}
+    </div>
+  </div>
+  <div class="rv-filter">
+    <span class="rv-filter__label">公司</span>
+    <div class="rv-chips" role="group" aria-label="按公司筛选" data-rv-group="co"></div>
+  </div>
+  <div class="rv-filter">
+    <span class="rv-filter__label">难度</span>
+    <div class="rv-chips" role="group" aria-label="按难度筛选" data-rv-group="level">
+      <button type="button" class="rv-chip is-on" data-rv-val="all">全部</button>
+      <button type="button" class="rv-chip" data-rv-val="基础">基础</button>
+      <button type="button" class="rv-chip" data-rv-val="进阶">进阶</button>
+      <button type="button" class="rv-chip" data-rv-val="深挖">深挖</button>
+    </div>
+  </div>
+  <div class="rv-filter rv-filter--row">
+    <label>每天新卡 <input type="number" min="0" max="200" step="1" value="15" data-rv-newlimit></label>
+    <label>新卡顺序
+      <select data-rv-order>
+        <option value="random">随机抽</option>
+        <option value="seq">按方向顺序</option>
+      </select>
+    </label>
+    <span class="rv-scope" data-rv-scope></span>
+    <button type="button" class="rv-btn rv-btn--primary" data-rv-start>开始复习</button>
+  </div>
+</section>
+
+<section class="rv-study" data-rv-study hidden aria-live="polite">
+  <div class="rv-progress"><i data-rv-bar></i></div>
+  <p class="rv-meta" data-rv-meta></p>
+  <h2 class="rv-q" data-rv-q></h2>
+  <p class="rv-orig" data-rv-orig hidden></p>
+  <div class="rv-hint" data-rv-hint hidden></div>
+
+  <div class="rv-answer-box" data-rv-write>
+    <textarea data-rv-input rows="7" placeholder="先别看答案，像面试一样把你的回答写下来（要点式也可以）。写完按 Ctrl/⌘ + Enter 提交。" aria-label="你的答案"></textarea>
+    <div class="rv-actions">
+      <button type="button" class="rv-btn rv-btn--primary" data-rv-submit>提交答案 <kbd>Ctrl/⌘ + Enter</kbd></button>
+      <button type="button" class="rv-btn" data-rv-hintbtn hidden>给个提示</button>
+      <button type="button" class="rv-btn rv-btn--ghost" data-rv-giveup>不会，直接看答案</button>
+      <button type="button" class="rv-btn rv-btn--ghost" data-rv-skip title="这张先跳过，放到本轮最后">跳过</button>
+    </div>
+  </div>
+
+  <div class="rv-review" data-rv-review hidden>
+    <div class="rv-compare">
+      <section class="rv-mine">
+        <h3>你的答案</h3>
+        <div class="rv-mine__text" data-rv-mine></div>
+        <details class="rv-prev" data-rv-prev hidden><summary>上次你是这样答的</summary><div data-rv-prevtext></div></details>
+      </section>
+      <section class="rv-ref">
+        <h3>参考答案</h3>
+        <div class="rv-ref__body" data-rv-ref></div>
+      </section>
+    </div>
+
+    <section class="rv-keys">
+      <h3>逐条对照：你答到了哪些要点？ <span data-rv-keyscore></span></h3>
+      <ul data-rv-keys></ul>
+    </section>
+
+    <section class="rv-grade">
+      <p class="rv-grade__hint" data-rv-suggest></p>
+      <div class="rv-grade__btns">
+        <button type="button" class="rv-gbtn rv-gbtn--0" data-rv-grade="0"><b>忘了</b><small data-rv-ivl="0"></small><kbd>1</kbd></button>
+        <button type="button" class="rv-gbtn rv-gbtn--1" data-rv-grade="1"><b>模糊</b><small data-rv-ivl="1"></small><kbd>2</kbd></button>
+        <button type="button" class="rv-gbtn rv-gbtn--2" data-rv-grade="2"><b>记得</b><small data-rv-ivl="2"></small><kbd>3</kbd></button>
+        <button type="button" class="rv-gbtn rv-gbtn--3" data-rv-grade="3"><b>轻松</b><small data-rv-ivl="3"></small><kbd>4</kbd></button>
+      </div>
+    </section>
+
+    <section class="rv-learn" data-rv-learn></section>
+    <p class="rv-source" data-rv-source></p>
+    <figure class="rv-curve" data-rv-curve></figure>
+  </div>
+</section>
+
+<section class="rv-done" data-rv-done hidden>
+  <h2>这一轮复习完了</h2>
+  <p data-rv-donetext></p>
+  <div class="rv-actions">
+    <button type="button" class="rv-btn rv-btn--primary" data-rv-more>再学 10 张新卡</button>
+    <button type="button" class="rv-btn" data-rv-ahead>提前复习最快到期的 10 张</button>
+    <button type="button" class="rv-btn rv-btn--ghost" data-rv-back>换个范围</button>
+  </div>
+</section>
+
+<section class="rv-dash" aria-labelledby="rv-dash-title">
+  <h2 id="rv-dash-title">学习记录</h2>
+  <div class="rv-dash__grid">
+    <div class="rv-panel">
+      <h3>未来 14 天要复习的卡</h3>
+      <div class="rv-forecast" data-rv-forecast role="img" aria-label="未来 14 天每天到期的卡片数"></div>
+    </div>
+    <div class="rv-panel">
+      <h3>近 20 周复习热力图</h3>
+      <div class="rv-heat" data-rv-heat role="img" aria-label="近 20 周每天复习的卡片数"></div>
+    </div>
+    <div class="rv-panel rv-panel--wide">
+      <h3>各方向进度</h3>
+      <table class="rv-table" data-rv-dirs></table>
+      <p class="rv-legend"><i class="s-new"></i>没学过 <i class="s-learn"></i>学习中 <i class="s-young"></i>复习中 <i class="s-mature"></i>已牢固（≥21 天）</p>
+    </div>
+  </div>
+</section>
+
+<section class="rv-bank" aria-labelledby="rv-bank-title">
+  <h2 id="rv-bank-title">全部卡片 <small>点“练这张”可以单独抽出来考</small></h2>
+  <input type="search" class="rv-search" placeholder="搜索题目、标签、公司…（如 GRPO、KV cache、智谱）" aria-label="搜索卡片" data-rv-search>
+  <ol class="rv-list" data-rv-list></ol>
+</section>
+
+<section class="rv-about">
+  <h2>记忆模型与题源</h2>
+  <p>每张卡有一个“间隔”I（天），记忆保持率按 R(t) = 0.9<sup>t / I</sup> 随时间衰减：到期那天预测还记得 90%。答“记得”时间隔乘以这张卡的易度系数（初始 2.5），答“模糊”只乘 1.2 并调低易度，答“忘了”回到 10 分钟后重学、间隔减半。新卡第一次答对后要隔 1 天再考，这是遗忘曲线下降最快的一段。</p>
+  <p>要点勾选比例会给出建议评分（&lt;40% 建议“忘了”，40%–75% 建议“模糊”，≥75% 建议“记得”），最终以你自己的选择为准。进度只存在本浏览器，可以在复习手册页用“导出 / 导入学习进度”迁移。</p>
+  <p>题目尽量照录面经原文；原文只是简写（如“微调过拟合”）时，卡片上会把题目补全并给出原话。来源里写着“博客园汇总”“题库”“来源未注明”的，是第三方整理，公司归属没法核实；DeepSeek 的几道题来自一份被汇总者标为“含题库广告”的笔试帖。</p>
+  <ul class="rv-sources">
+    {%- for s in cards.sources -%}<li><a href="{{ s[1].url }}" rel="noopener" target="_blank">{{ s[1].title }}</a></li>{%- endfor -%}
+  </ul>
+</section>
+
+{%- comment -%} Card answers are rendered by Jekyll; the script reads them from these templates. {%- endcomment -%}
+{%- for did in meta.order -%}{%- if cards[did] -%}{%- for c in cards[did] -%}
+<template id="rv-a-{{ did }}--{{ c.id }}">{{ c.a | markdownify }}</template>
+{%- endfor -%}{%- endif -%}{%- endfor -%}
+
+<script type="application/json" id="rv-data">
+{
+  "dirs": [
+    {%- assign first = true -%}
+    {%- for did in meta.order -%}{%- if cards[did] -%}{%- assign d = site.data.interview[did] -%}
+    {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+    {
+      "id": {{ did | jsonify }},
+      "title": {{ d.title | jsonify }},
+      "topics": {
+        {%- for t in d.topics -%}{{ t.id | jsonify }}: {{ t.title | jsonify }}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}
+      },
+      "learn": [
+        {%- assign tuts = site.learn | where: "dir", did | sort: "order" -%}
+        {%- for tu in tuts -%}{"url": {{ tu.url | relative_url | jsonify }}, "title": {{ tu.title | jsonify }}, "topics": {{ tu.topics | jsonify }}}{%- unless forloop.last -%},{%- endunless -%}{%- endfor -%}
+      ],
+      "cards": {{ cards[did] | jsonify }}
+    }
+    {%- endif -%}{%- endfor -%}
+  ],
+  "sources": {{ cards.sources | jsonify }},
+  "handbook": {{ '/interview/' | relative_url | jsonify }},
+  "oj": {{ '/interview/oj/' | relative_url | jsonify }}
+}
+</script>

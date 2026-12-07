@@ -1,0 +1,556 @@
+# Knowledge cards: training infrastructure. Schema: see foundations.yml.
+
+- id: mem-14b
+  topic: memory
+  level: 基础
+  tags: [显存估算]
+  q: 14B 模型 FP16 加载和全参 Adam 训练大概多少显存？
+  orig: 同类题：大模型参数量和显存消耗是什么关系？（面灵AI）
+  from: 未注明公司
+  ref: Z
+  also: [[未注明公司（参数量与显存消耗的关系）, M]]
+  hint: 推理每参数 2 字节；混合精度 Adam 每参数约 16 字节。
+  a: |
+    - **加载（推理）**：权重 `14B × 2 B = 28 GB`，再加 KV cache、激活和框架开销，单卡 40 GB 勉强、80 GB 宽裕。
+    - **全参训练（bf16 混合精度 + Adam）**，每参数：
+      - bf16 权重 2 B + bf16 梯度 2 B；
+      - fp32 master 权重 4 B + Adam 一阶矩 4 B + 二阶矩 4 B；
+      - 合计 **16 B/参数** → `14B × 16 = 224 GB`，**不含激活**。
+    - **激活**：与 batch、序列长度、层数成正比，可达数十 GB；用 gradient checkpointing 大幅降低。
+    - **怎么放下**：ZeRO-3 / FSDP 把 224 GB 分到多卡（8 卡每卡 28 GB + 激活），或 ZeRO-Offload 放到 CPU；LoRA 只需权重 28 GB + 少量状态；QLoRA 权重约 7–8 GB。
+    - **通用公式**：推理 ≈ 2N 字节（bf16）、int8 ≈ N、int4 ≈ 0.5N；训练 ≈ 16N + 激活。
+  keys:
+    - 推理权重 2 字节/参数，28 GB
+    - 混合精度 Adam 16 字节/参数的组成
+    - 训练约 224 GB 不含激活
+    - 激活另算，可用重计算
+    - ZeRO/Offload/LoRA 的放法
+
+- id: zero3-slow
+  topic: dp
+  level: 进阶
+  tags: [ZeRO, FSDP, 通信]
+  q: ZeRO-3 为什么会变慢？
+  from: 未注明公司
+  ref: Z
+  a: |
+    - **通信量增加**：DDP 每步一次 All-Reduce（≈ 2×参数量）；ZeRO-3 前向每层 All-Gather 参数、反向再 All-Gather 一次、梯度 Reduce-Scatter，总通信约 **3×参数量**，是 DDP 的 1.5 倍。
+    - **通信与计算串行化**：每层计算前必须等参数收齐，若预取（prefetch）和重叠没做好，GPU 等通信。
+    - **小粒度通信效率低**：按层或按 bucket 发起大量小集合通信，延迟主导；参数分片太碎（如很多小层）。
+    - **跨节点带宽**：DP 组跨机时走 IB/RoCE，比 NVLink 慢一个数量级；节点数多时 All-Gather 延迟随规模增加。
+    - **每卡 batch 小**：计算时间短，掩盖不了通信。
+    - **缓解**：增大每卡 batch/序列长度、调大 bucket 与预取深度、HSDP / ZeRO++（节点内分片、节点间复制，或量化通信）、只在显存不够时才用 stage 3（stage 1/2 通信量与 DDP 相同）、与 TP/PP 组合减少 DP 组规模。
+  keys:
+    - 通信量约为 DDP 的 1.5 倍（参数需前后向各 All-Gather）
+    - 计算需等待参数收齐
+    - 小粒度通信延迟
+    - 跨节点带宽限制
+    - HSDP/ZeRO++、增大 batch、预取等缓解
+
+- id: tp-vs-pp
+  topic: tp-pp
+  level: 进阶
+  tags: [张量并行, 流水线并行]
+  q: TP 和 PP 怎么选？
+  orig: 同类题：Tensor parallelism versus pipeline parallelism?（Outcome School 推理岗）
+  from: 未注明公司
+  ref: Z
+  also: [[Outcome School（推理工程师面试）, O]]
+  a: |
+    - **TP（张量并行）**：把每层的矩阵按行/列切分到多卡，每层需要 All-Reduce（前向 2 次、反向 2 次，Megatron 的 MLP 和 Attention 各一次）。通信频繁且量大，**必须在高带宽域内（单机 NVLink，常见 TP≤8）**。优点：降低单卡权重和激活，降低单请求延迟（推理时多卡同时算一个 token）。
+    - **PP（流水线并行）**：按层切成多个 stage，只在 stage 边界点对点传激活，通信量小，**可跨节点**。缺点：流水线气泡 `(p−1)/(m+p−1)`（p 为 stage 数，m 为 micro-batch 数），需要足够多 micro-batch；负载均衡（嵌入层、输出层的 stage 更重）；实现复杂；推理时不降低单请求延迟。
+    - **选择原则**：
+      - 节点内先用 TP（不超过一台机器的卡数），模型单机放不下再在节点间加 PP，剩余维度给 DP（3D 并行）；
+      - 训练时 micro-batch 多，PP 气泡可接受；1F1B、interleaved 1F1B、zero-bubble 进一步降低气泡；
+      - 推理：延迟敏感用 TP；吞吐优先、跨节点部署超大模型用 PP（或 TP 节点内 + PP 节点间）；
+      - 长序列加 CP/SP，MoE 加 EP。
+  keys:
+    - TP 切矩阵、每层 All-Reduce，限于节点内
+    - PP 切层、点对点通信、可跨节点
+    - 气泡公式与 micro-batch
+    - 节点内 TP、节点间 PP、其余 DP
+    - 推理延迟用 TP
+
+- id: oom-first
+  topic: memory
+  level: 基础
+  tags: [显存优化, OOM]
+  q: 显存不够时先用什么？
+  orig: 同类题：Your model doesn't fit on the GPU you have available. What's the first lever you reach for?（DataScienceHired 推理面试）；阿里“实习/项目中如何解决训练崩溃/OOM？”
+  from: 未注明公司
+  ref: Z
+  also: [[阿里（通义千问，博客园汇总所列：如何解决训练崩溃/OOM）, C]]
+  a: |
+    按“代价从低到高”排：
+    1. **先看清显存花在哪**：`torch.cuda.memory_summary`、memory snapshot；区分权重、梯度、优化器状态、激活、临时峰值、碎片。
+    2. **降激活**：减小 micro-batch（保持全局 batch 用梯度累积）、**gradient checkpointing**、缩短序列或变长打包、FlashAttention、分块交叉熵。
+    3. **降状态**：bf16 混合精度；**ZeRO-1/2 → ZeRO-3/FSDP** 分片；8-bit 优化器；CPU/NVMe offload。
+    4. **降权重**：LoRA/QLoRA；模型并行（TP/PP）。
+    5. **碎片**：`PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`，避免频繁变化的张量形状。
+    - **推理时**：先量化（int8/int4/FP8 权重，KV cache 量化），再减 batch/最大长度，最后 TP 多卡。
+  keys:
+    - 先用工具看清显存构成
+    - 减 micro-batch + 梯度累积、重计算
+    - ZeRO/FSDP 分片、8-bit 优化器、offload
+    - LoRA/QLoRA、模型并行
+    - 推理时优先量化
+
+- id: low-mfu
+  topic: efficiency
+  level: 深挖
+  tags: [MFU, 性能分析, 排障]
+  q: 训练吞吐低怎么定位？
+  orig: Meta / OpenAI / 美团同类题（博客园汇总）：大模型 OOM / 低 MFU / hang 诊断？Nsight + Profiler + NCCL 日志？
+  from: 未注明公司
+  ref: Z
+  also: [[Meta；OpenAI；美团（博客园汇总所列：低 MFU / hang / OOM 诊断流程）, C]]
+  a: |
+    1. **算 MFU 定基线**：`MFU = 6 · N · tokens/s / (GPU 数 × 峰值 FLOPS)`（注意力另加 `12·L·h·s` 项）；dense 大模型训练 40%–55% 算正常，<30% 有明显问题。
+    2. **分段计时**：数据加载、前向、反向、优化器、通信各占多少；检查 GPU 利用率是否有空隙。
+    3. **Profiler**：PyTorch Profiler / Nsight Systems 看 timeline：
+       - kernel 间有大量空隙 → CPU 下发瓶颈（Python 开销、小 kernel 太多）→ CUDA Graph、融合算子、torch.compile；
+       - 通信未与计算重叠 → 调 bucket 大小、开启 overlap、检查 NCCL 通道数；
+       - 数据加载等待 → 增加 worker、预取、提前 tokenize；
+       - 同步点（`.item()`、打印 loss、CPU-GPU 拷贝）打断流水。
+    4. **并行配置**：TP 跨节点了？PP 气泡太大（micro-batch 少）？DP 组太大导致 All-Reduce 慢？
+    5. **硬件与网络**：单卡降频/过热、慢节点（straggler，看各 rank 步时差异）、IB 网卡错误、NCCL 走了 TCP（`NCCL_DEBUG=INFO` 查看）。
+    6. **kernel 效率**：矩阵形状不对齐（维度非 64/128 倍数）、没用到 FlashAttention、精度设置（fp32 matmul）。
+    - **hang**：用 py-spy dump 各 rank 栈、`NCCL_DEBUG`、`TORCH_NCCL_ASYNC_ERROR_HANDLING` 与超时，找到卡在哪个集合通信、哪个 rank 没到。
+  keys:
+    - 计算 MFU 作为基线
+    - 分段计时找到瓶颈阶段
+    - profiler 时间线：下发、通信重叠、数据加载、同步点
+    - 并行配置与慢节点
+    - hang 的定位：py-spy、NCCL 日志
+
+- id: ddp
+  topic: dp
+  level: 基础
+  tags: [DDP, 数据并行, 字节]
+  q: DP和DDP的区别
+  orig: 阿里亦问“PyTorch DistributedDataParallel 原理？”（博客园汇总）
+  from: 字节（大模型算法三面，亲历）
+  ref: BD1
+  also: [[阿里（通义千问，博客园汇总所列：DDP 原理）, C]]
+  a: |
+    - **DP（DataParallel）**：单进程多线程，主卡把模型复制到各卡、切分输入、收集输出、在主卡算 loss 并汇总梯度。问题：受 Python GIL 限制；主卡显存和计算负载高（负载不均）；每步都要广播模型；只支持单机。已基本弃用。
+    - **DDP（DistributedDataParallel）**：多进程，每卡一个进程和一份模型副本；各自前向反向；梯度通过 **All-Reduce（Ring/Tree）** 求平均，所有副本保持一致；支持多机。
+    - **DDP 的关键实现**：
+      - 梯度**分桶（bucket，默认 25 MB）**，反向时某个桶的梯度全部就绪就立即发起异步 All-Reduce，与剩余反向计算**重叠**；
+      - 初始化时广播 rank0 的参数保证一致；
+      - `DistributedSampler` 让各进程读不同数据；
+      - `no_sync()` 在梯度累积时跳过中间步的通信；
+      - `find_unused_parameters` 处理条件分支（有开销）。
+    - **局限**：每卡保存完整模型、梯度和优化器状态，大模型放不下 → ZeRO/FSDP。
+  keys:
+    - DP 单进程多线程、主卡瓶颈、GIL、单机
+    - DDP 多进程、All-Reduce 平均梯度、支持多机
+    - 梯度分桶与计算通信重叠
+    - DistributedSampler 与 no_sync
+    - 局限：完整副本 → ZeRO
+
+- id: zero-stages
+  topic: dp
+  level: 进阶
+  tags: [ZeRO, DeepSpeed, 字节]
+  q: 讲讲deepspeed几个阶段，分别分片什么、代价是什么
+  orig: 美团同类题（博客园汇总）：DDP vs FSDP vs DeepSpeed ZeRO-1/2/3 内存/通信对比？
+  from: 字节（大模型算法三面，亲历）
+  ref: BD1
+  also: [[美团（博客园汇总所列：DDP vs FSDP vs ZeRO-1/2/3 内存/通信对比）, C]]
+  hint: 设参数量 Ψ、DP 度 N，混合精度 Adam 每参数 16 字节（2+2+12）。
+  a: |
+    | 阶段 | 分片 | 每卡显存 | 通信量（相对 DDP 的 2Ψ） |
+    |---|---|---|---|
+    | DDP | 无 | 16Ψ | 2Ψ（All-Reduce） |
+    | ZeRO-1 | 优化器状态（12Ψ） | 4Ψ + 12Ψ/N | 2Ψ（不变） |
+    | ZeRO-2 | + 梯度 | 2Ψ + 14Ψ/N | 2Ψ（Reduce-Scatter 梯度 + All-Gather 参数） |
+    | ZeRO-3 | + 参数 | 16Ψ/N | 3Ψ（前后向各 All-Gather 参数 + Reduce-Scatter 梯度） |
+
+    - **代价**：stage 1/2 几乎免费（通信量不变）；stage 3 通信多 50%，且需要参数预取与重叠，小 batch 时变慢；还有显存碎片和实现复杂度。
+    - **扩展**：ZeRO-Offload（优化器状态与计算放 CPU）、ZeRO-Infinity（NVMe）、ZeRO++（量化通信、节点内二级分片）。
+    - **FSDP** 等价于 ZeRO-3（FSDP2 按参数 DTensor 分片），`SHARD_GRAD_OP` 对应 ZeRO-2，HSDP 为节点内分片、节点间复制。
+    - **激活不在 ZeRO 分片范围内**，仍需重计算或序列并行。
+  keys:
+    - 三个阶段分别分片优化器、梯度、参数
+    - 各阶段显存公式
+    - stage1/2 通信不变、stage3 增加 50%
+    - Offload/Infinity/ZeRO++
+    - 与 FSDP 的对应；激活不分片
+
+- id: train-time
+  topic: efficiency
+  level: 基础
+  tags: [估算, 字节]
+  q: 模型训练时间如何估计
+  orig: 腾讯 WXG 二面同类题：算 SFT 参数量与显卡利用率
+  from: 字节（大模型算法三面，亲历）
+  ref: BD1
+  also: [[腾讯（WXG 二面：算 SFT 参数量与显卡利用率）, K]]
+  hint: 总 FLOPs ≈ 6ND。
+  a: |
+    - **总计算量**：`C ≈ 6 · N · D`（N 参数量，D token 数；前向 2ND、反向 4ND）。开启全量重计算再加一次前向 → `8ND`。长序列需加注意力项 `6 · 2·L·s·h · D`（每 token 约 `12·L·s·h`）。
+    - **时间**：`T = C / (GPU 数 × 单卡峰值 FLOPS × MFU)`。
+    - **例**：7B 模型训 2T token：`6 × 7e9 × 2e12 = 8.4e22` FLOPs；256 张 A100（bf16 峰值 312 TFLOPS），MFU 45%：`8.4e22 / (256 × 312e12 × 0.45) ≈ 2.34e6 s ≈ 27 天`。
+    - **SFT 例**：8B 模型、10 万条 × 平均 2K token = 2e8 token × 3 epoch，`6 × 8e9 × 6e8 ≈ 2.9e19` FLOPs；8 张 H800（bf16 稠密约 989 TFLOPS），MFU 35% → 约 `2.9e19 / (8 × 989e12 × 0.35) ≈ 1.0e4 s ≈ 3 小时`。
+    - **反过来算利用率**：已知实际耗时，求 MFU = 实际 FLOPs / (卡数 × 峰值 × 时间)。
+    - **额外开销**：checkpoint 保存、评测、故障重启（大集群上可占 5%–15%）。
+    - MoE 用**激活参数**算 N。
+  keys:
+    - C≈6ND（重计算为 8ND）
+    - T = C / (卡数 × 峰值 × MFU)
+    - 能完成数值例子
+    - 反推 MFU
+    - 故障与保存开销；MoE 用激活参数
+
+- id: ring-allreduce
+  topic: comm
+  level: 进阶
+  tags: [集合通信, NCCL]
+  q: 如何处理通信瓶颈？All-Reduce 和 Reduce-Scatter 有什么区别？
+  orig: 如何处理 TPU Pod 训练中的通信瓶颈（All-Reduce vs Reduce-Scatter）？
+  from: Google Gemini（博客园汇总所列，非原帖）
+  ref: C
+  a: |
+    - **原语**：
+      - Reduce-Scatter：各卡数据求和后，每卡只拿到结果的 1/N 分片；
+      - All-Gather：每卡的分片拼成完整数据发给所有卡；
+      - **All-Reduce = Reduce-Scatter + All-Gather**，每卡都得到完整求和结果。
+    - **Ring 算法通信量**：每卡发送/接收 `2(N−1)/N · S`，与卡数基本无关（带宽最优），但延迟随 N 线性增长；Tree / 双二叉树在大规模下延迟更低（NCCL 自动选择）。
+    - **ZeRO/FSDP 的用法**：梯度只需 Reduce-Scatter 到各自分片（每卡只更新自己那份参数），下一次用 All-Gather 拉参数，从而把 All-Reduce 拆开、按需执行。
+    - **处理通信瓶颈**：
+      - 计算通信重叠（分桶、预取、异步）；
+      - 拓扑感知：TP 放在 NVLink 域内，DP/PP 跨节点；分层集合通信（节点内先 reduce，再节点间）；
+      - 减通信量：梯度累积降低同步频率、低精度通信（bf16/FP8 梯度、ZeRO++ 量化）、HSDP；
+      - 调 NCCL 参数（通道数、协议）、确保走 RDMA 而不是 TCP；
+      - MoE 的 All-to-All：节点受限路由、与计算重叠（DualPipe）。
+  keys:
+    - Reduce-Scatter、All-Gather、All-Reduce 的定义与关系
+    - Ring 通信量 2(N−1)/N·S
+    - ZeRO 中按需拆分使用
+    - 重叠与拓扑感知、分层通信
+    - 低精度通信与降低同步频率
+
+- id: nccl-timeout
+  topic: efficiency
+  level: 深挖
+  tags: [NCCL, 排障, 阿里]
+  q: 千卡训练常见的 NCCL timeout 一般怎么定位和解决？
+  from: 阿里
+  ref: M
+  a: |
+    **本质**：某个集合通信在超时时间内没完成，通常是**有 rank 没到达这次通信**（逻辑不一致或进程卡死/崩溃），少数是网络真的慢或断。
+    - **定位**：
+      1. 打开 `NCCL_DEBUG=INFO`、`TORCH_NCCL_TRACE_BUFFER_SIZE` 和 Flight Recorder（PyTorch 2.x 可 dump 每个 rank 最近的集合通信序列），对比各 rank 卡在哪个 op、序列号是否一致；
+      2. `py-spy dump` 所有进程栈，找出“落后”的 rank 在干什么（数据加载卡住、保存 checkpoint、死循环、单卡 OOM 后未退出）；
+      3. 查硬件：`nvidia-smi` 的 Xid 错误、ECC、掉卡；`ibstat` 链路状态、交换机端口错误计数；dmesg；
+      4. 二分排查：用 nccl-tests 在可疑节点组上跑带宽测试，找坏节点/坏链路。
+    - **常见原因与解决**：
+      - **代码不一致**：不同 rank 走了不同分支（条件 all_reduce、MoE 某 rank 无 token、变长数据导致步数不同、只在 rank0 做的操作里有集合通信）→ 保证所有 rank 调用相同的集合通信序列；
+      - 数据加载/IO 卡住（共享存储慢）→ 预取、本地缓存；
+      - checkpoint 保存时间过长 → 异步保存，或调大超时；
+      - 硬件故障（GPU、网卡、光模块）→ 隔离节点，从 checkpoint 自动恢复；
+      - 网络配置：走了错误网卡（`NCCL_SOCKET_IFNAME`、`NCCL_IB_HCA`）、GDR 未开启、拥塞；
+    - **工程化**：自动检测慢节点和故障节点，弹性重启；监控每步各 rank 耗时。
+  keys:
+    - 本质是有 rank 未到达同一通信
+    - Flight Recorder/NCCL_DEBUG 对比各 rank 的通信序列
+    - py-spy 查落后 rank 的栈
+    - 代码分支不一致、IO、checkpoint、硬件、网卡配置
+    - nccl-tests 定位坏节点；自动隔离与恢复
+
+- id: fusion-slower
+  topic: kernel
+  level: 深挖
+  tags: [Kernel, 算子融合, 阿里]
+  q: kernel 级优化：用 CUTLASS / CUTE DSL 或手写 CUDA 做算子融合（fusion），怎么做？做了 fusion 反而性能下降的原因？
+  from: 阿里
+  ref: M
+  a: |
+    - **为什么融合**：逐元素/归约算子是访存密集型，每个 kernel 都要读写 HBM 一次；融合后中间结果留在寄存器/共享内存，减少 HBM 访问和 kernel 启动开销。典型：bias+激活、残差+RMSNorm、SwiGLU、RoPE、softmax+mask、GEMM epilogue（CUTLASS 的 epilogue 中做 bias/激活/量化）、FlashAttention 本身。
+    - **怎么做**：
+      - GEMM + epilogue：用 CUTLASS/CuTe 自定义 epilogue visitor，在写回前做逐元素运算；
+      - 逐元素链：Triton 或 torch.compile 自动生成；
+      - 归约类（norm、softmax）：每个 block 处理一行，warp shuffle 归约；
+      - 验证正确性（与参考实现比较误差），profiler（Nsight Compute）看带宽利用率和 occupancy。
+    - **融合后反而变慢的原因**：
+      - **寄存器压力上升** → occupancy 下降或寄存器溢出到 local memory；
+      - **共享内存占用增加** → 每个 SM 能驻留的 block 变少；
+      - 原来各自最优的 tiling/并行策略不兼容，融合后只能选折中配置（例如 GEMM 最优 tile 与后续归约需要的整行不匹配）；
+      - 融合引入**重复计算**或同步（为了避免写回而在多个 block 重算）；
+      - 原本可以用高度优化的库（cuBLAS、cuDNN），自写融合 kernel 的 GEMM 部分不如库快；
+      - 并行度下降（融合后 grid 变小，喂不饱 SM）；
+      - 原本算子在不同 stream 上可并行/重叠，融合后串行；
+      - 数值精度或分支导致 warp divergence。
+  keys:
+    - 融合减少 HBM 读写和启动开销
+    - 举出典型融合与 CUTLASS epilogue
+    - 寄存器/共享内存压力降低 occupancy
+    - tiling 不兼容、重复计算、并行度下降
+    - 不如库实现、失去并行重叠
+
+- id: warp-specialization
+  topic: kernel
+  level: 深挖
+  tags: [Hopper, FlashAttention, 阿里]
+  q: FlashAttention（FA2）再往下一层，Hopper 架构的 warp specialization 是什么、底层怎么实现？
+  orig: 美团同类题（博客园汇总）：FlashAttention v2/v3 改进点？
+  from: 阿里
+  ref: M
+  also: [[美团（博客园汇总所列：FlashAttention v2/v3 改进点）, C]]
+  a: |
+    - **FA2 相对 FA1**：减少非矩阵乘的 FLOPs（推迟 rescale）、在序列维度上也并行（每个 thread block 处理一块 Q）、warp 间按 Q 切分避免共享内存通信。A100 上约 50%–73% 峰值。
+    - **Hopper 新硬件**：**TMA**（Tensor Memory Accelerator，硬件异步搬运多维张量块，HBM↔共享内存，只需一个线程发起）、**WGMMA**（warpgroup 级异步矩阵乘，直接从共享内存读操作数）、更大的共享内存、mbarrier 异步屏障、FP8 Tensor Core。
+    - **Warp specialization**：把一个 CTA 内的 warpgroup 分工：
+      - **producer** warpgroup：只负责用 TMA 把 K/V 块从 HBM 搬到共享内存的环形缓冲区（多 stage），并减少自己的寄存器配额（`setmaxnreg` 动态重分配寄存器）；
+      - **consumer** warpgroup：负责 WGMMA 和 softmax 计算，拿到更多寄存器；
+      - 双方通过 mbarrier 同步：producer 写满一格后 arrive，consumer wait 后计算，用完释放给 producer。
+      - 效果：数据搬运与计算完全异步重叠，隐藏访存延迟。
+    - **FA3 的其他技巧**：两个 consumer warpgroup **ping-pong 调度**（一个做 GEMM 时另一个做 softmax，因为 softmax 的 exp 在 SFU 上吞吐低）；warpgroup 内 GEMM 与 softmax 的流水重叠；FP8 支持（块量化 + 非相干处理降误差）。H100 上 bf16 约 740 TFLOPS（约 75% 利用率）。
+  keys:
+    - FA2 的改进点
+    - Hopper 的 TMA、WGMMA、mbarrier
+    - producer/consumer warpgroup 分工与寄存器重分配
+    - 环形缓冲区 + 屏障实现异步重叠
+    - FA3 ping-pong 调度与 FP8
+
+- id: roofline
+  topic: kernel
+  level: 进阶
+  tags: [Roofline, 性能分析]
+  q: Roofline模型分析Kernel bound？计算/内存/通信判断？
+  orig: 同类题：How do you read a profiler trace and a roofline?（Outcome School）
+  from: 美团（博客园汇总所列，非原帖）
+  ref: C
+  also: [[Outcome School（推理工程师面试）, O]]
+  a: |
+    - **算术强度** `I = FLOPs / 访存字节数`。
+    - **Roofline**：可达性能 = `min(峰值算力, I × 显存带宽)`。拐点 `I* = 峰值算力 / 带宽`。H100 SXM：bf16 稠密约 989 TFLOPS、HBM3 约 3.35 TB/s → `I* ≈ 295 FLOPs/字节`。
+    - **判断**：I < I* 为**访存受限**（优化方向：融合、减少读写、量化减字节、提高数据复用）；I > I* 为**计算受限**（用 Tensor Core、更低精度、减少冗余计算）。
+    - **典型算子**：
+      - GEMM `[m,k]×[k,n]`：`I ≈ 2mnk / (2(mk + kn + mn))`，大矩阵时高；
+      - **decode 阶段** batch=b：权重读一遍，FLOPs ≈ 2·b·N，字节 ≈ 2N（bf16）→ I ≈ b，b 远小于 295 → 严重访存受限，所以要增大 batch；
+      - prefill：I ≈ 序列长度级别 → 计算受限；
+      - LayerNorm、softmax、逐元素：I ≈ 1 量级，访存受限。
+    - **通信**：同理比较通信时间 `字节 / 链路带宽` 与计算时间，计算/通信比低就是通信受限（TP 跨节点、小 batch 的 DP）。
+    - **实测**：Nsight Compute 给出 achieved FLOPS 与带宽，判断离屋顶多远；离两条线都远说明是延迟/占用率/启动开销问题。
+  keys:
+    - 算术强度定义
+    - min(峰值, I×带宽) 与拐点
+    - 访存受限与计算受限的优化方向
+    - decode 的 I≈batch，prefill 计算受限
+    - 通信同理；实测离屋顶远时是延迟/占用问题
+
+- id: ckpt-offload
+  topic: memory
+  level: 进阶
+  tags: [重计算, Offload, 显存]
+  q: Gradient Checkpointing vs activation recompute vs Offload权衡？
+  from: 美团（博客园汇总所列，非原帖）
+  ref: C
+  a: |
+    - **Gradient checkpointing = 激活重计算**（同一件事的两种叫法）：前向只保存部分层的输入，反向时重新前向计算中间激活。全量重计算增加约 1 次前向（总计算约 +33%），激活显存从 O(L) 层降到约 O(√L) 或每层一个输入。
+    - **选择性重计算**（Megatron）：只重算显存大、计算便宜的部分（注意力的 softmax/dropout，`5·a·s/h` 项），代价仅几个百分点，省下大部分注意力激活。FlashAttention 本身就在反向重算注意力。
+    - **Offload**：把激活（或优化器状态、参数）放到 CPU 内存，需要时拷回。代价是 PCIe 带宽（约 25–64 GB/s，比 HBM 低两个数量级），要靠与计算重叠隐藏；对 CPU 内存与 PCIe 有压力，多卡共享 PCIe 时更慢。
+    - **权衡**：
+      - GPU 算力富余、显存紧 → 重计算（成本可预期）；
+      - 计算已是瓶颈、PCIe 空闲、显存只差一点 → 激活 offload；
+      - 优化器状态大 → ZeRO-Offload 把 Adam 更新放 CPU；
+      - 能用并行（SP/CP、ZeRO-3）解决就优先，因为它们不增加计算。
+  keys:
+    - 两者是同一技术，代价约 +1 次前向
+    - 选择性重计算只重算注意力部分
+    - Offload 受 PCIe 带宽限制，需重叠
+    - 按算力/显存/PCIe 瓶颈选择
+    - 优先考虑并行分片
+
+- id: checkpoint-save
+  topic: efficiency
+  level: 进阶
+  tags: [Checkpoint, 容错]
+  q: 检查点（Sharded/Async/Selective）在万亿token训练中实现？恢复时间优化？
+  from: 美团（博客园汇总所列，非原帖）
+  ref: C
+  a: |
+    - **问题**：大模型 checkpoint 很大（70B 含优化器状态约 1 TB），同步保存会让整个集群停数分钟；大集群故障频繁（Llama 3 在 16K GPU 上 54 天有 419 次意外中断），保存间隔与恢复速度直接决定有效训练时间。
+    - **Sharded**：每个 rank 只保存自己的分片（ZeRO/FSDP 状态、TP/PP 分片），并行写入分布式存储；保存元数据以便**以不同并行配置加载**（PyTorch DCP、Megatron dist-ckpt 支持 resharding）。
+    - **Async**：先把状态从 GPU 拷到 CPU 内存（很快），训练继续，后台线程/进程写存储；需要 pinned memory 和足够 CPU 内存，注意下一次保存前上一次已完成。
+    - **Selective**：频繁保存（如每几十步）只存恢复必需的部分，或增量保存；模型权重、优化器、数据加载器状态、RNG、学习率调度器状态缺一不可（数据位置错了会重复/跳过数据）。
+    - **分层存储**：先写本地 NVMe 或其他节点内存（内存 checkpoint、副本），再异步上传到远端存储（Gemini 的内存 checkpoint 思路）。
+    - **恢复时间优化**：快速故障检测（心跳、NCCL 超时调小）、热备节点替换、从内存/本地副本恢复、并行读取、预先拉起容器与进程组；最优保存间隔约 `√(2 × 保存耗时 × 平均故障间隔)`（Young 公式）。
+  keys:
+    - 规模与故障频率说明必要性
+    - 分片并行写、可重新分片加载
+    - 异步：先拷 CPU 后台写
+    - 必须保存的状态：优化器、数据位置、RNG
+    - 分层存储与快速恢复、最优间隔公式
+
+- id: multi-node
+  topic: comm
+  level: 基础
+  tags: [分布式, 智谱]
+  q: 多机多卡和单机多卡的实现上有什么不同
+  orig: 智谱一面亦考“多机多卡”
+  from: 智谱（算法岗，亲历）
+  ref: ZP2
+  also: [[智谱（90 分钟一面，题型概述：多机多卡）, K]]
+  a: |
+    - **启动**：单机 `torchrun --nproc_per_node=8`；多机需要每台机器启动并指定 `--nnodes`、`--node_rank`、`--master_addr/port`（或 rdzv 后端），通常由 Slurm / K8s（PyTorchJob、Volcano）编排；环境变量 RANK、LOCAL_RANK、WORLD_SIZE 的区别（LOCAL_RANK 用于选 GPU）。
+    - **通信**：单机走 NVLink/NVSwitch（每卡数百 GB/s）或 PCIe；多机走 InfiniBand / RoCE（每卡 200–400 Gb/s，即 25–50 GB/s），带宽低一个数量级、延迟高。需要配置 `NCCL_IB_HCA`、`NCCL_SOCKET_IFNAME`、GPUDirect RDMA。
+    - **并行策略**：TP 放在节点内；跨节点用 DP/PP；分层通信。
+    - **数据与存储**：多机需要共享存储或数据分片分发；checkpoint 写到共享文件系统或对象存储。
+    - **环境一致性**：所有节点镜像、驱动、库版本一致；时钟同步；随机种子与数据 sampler 按全局 rank 设置。
+    - **容错**：节点越多故障概率越高，需要弹性训练、自动重启、健康检查。
+    - **调试**：日志按 rank 区分，问题常常是网络配置或单节点故障。
+  keys:
+    - 启动参数：nnodes、node_rank、master 地址；RANK 与 LOCAL_RANK
+    - NVLink 与 IB/RoCE 带宽差异
+    - TP 节点内、其余跨节点
+    - 共享存储与环境一致性
+    - 容错与网络配置调试
+
+- id: frameworks
+  topic: efficiency
+  level: 基础
+  tags: [框架]
+  q: Megatron / DeepSpeed / vLLM / SGLang 各自定位是什么？你实际用过哪些？
+  orig: 阶跃星辰等公司同类题见博客园汇总；常见追问“常用的微调框架有哪些？各自优缺点？（LLaMA-Factory / trl / verl / DeepSpeed…）”（腾讯/美团）
+  from: 未注明公司
+  ref: M
+  a: |
+    - **Megatron-LM / Megatron-Core（NVIDIA）**：大规模预训练框架，TP/PP/CP/EP/SP 完整，kernel 高度优化，MFU 高；上手和改模型结构成本高。预训练首选。
+    - **DeepSpeed（微软）**：ZeRO 系列、offload、易与 HF 集成；适合中等规模训练与微调；超大规模 3D 并行用 Megatron-DeepSpeed。
+    - **PyTorch FSDP / TorchTitan**：原生分片，与 PyTorch 生态最一致，FSDP2 + TP + PP 组合。
+    - **vLLM**：推理服务，PagedAttention、连续批处理、前缀缓存、多种量化、投机解码；生态最广。
+    - **SGLang**：推理服务，RadixAttention（前缀树复用 KV）、结构化输出（压缩有限状态机）、调度开销低、DP-attention 与大规模 EP（DeepSeek 部署）；RL rollout 常用。
+    - **微调/RL 框架**：LLaMA-Factory（配置式 SFT/DPO，上手快）、TRL（HF，算法实现齐全、易改）、verl（Ray 编排的 RL，训练用 FSDP/Megatron，推理用 vLLM/SGLang，HybridFlow）、OpenRLHF、slime。
+    - **回答技巧**：说出自己用过的、配置是什么、遇到过什么坑（版本、OOM、权重格式转换）。
+  keys:
+    - Megatron 定位预训练、多维并行
+    - DeepSpeed ZeRO、易用
+    - vLLM 与 SGLang 的特点
+    - 微调与 RL 框架（verl 等）
+    - 结合自己的使用经验
+
+- id: tp-7b
+  topic: memory
+  level: 基础
+  tags: [显存估算, 部署]
+  q: 仅开启 TP 时如何估算 7B 模型权重的显存需求？7B 做分布式部署采用什么策略？
+  from: 未注明公司
+  ref: M
+  a: |
+    - **权重**：bf16 下 `7B × 2 B ≈ 14 GB`；TP=t 时每卡约 `14/t GB`（嵌入和 LN 等少量部分可能复制，实际略多）。TP=2 → 每卡约 7 GB。
+    - **还要加**：KV cache（按并发和长度，随 TP 按头切分也被均分，前提是 KV 头数 ≥ t）、激活/临时张量、CUDA graph 与框架开销（vLLM 默认用到 `gpu_memory_utilization` 指定的比例，把剩余给 KV cache）。
+    - **7B 部署策略**：
+      - 单卡就能放下（24 GB 卡 bf16 可用，或 int8/int4 量化），**首选多副本数据并行**（每卡一个实例 + 负载均衡），吞吐线性扩展、无通信开销；
+      - 需要更低单请求延迟或更长上下文/更大 KV 时，才用 TP=2（节点内 NVLink）；
+      - 不用 PP（7B 没必要）；
+      - 前置网关做路由（按前缀亲和调度以提高缓存命中）、自动扩缩容。
+  keys:
+    - 14 GB / TP 度
+    - 加 KV cache、激活与框架开销
+    - KV 头数与 TP 度的关系
+    - 7B 优先单卡多副本
+    - TP 只在延迟或长上下文需要时用
+
+- id: async-rl
+  topic: rl-sys
+  level: 深挖
+  tags: [RL 系统, 异步 RL]
+  q: Design async RL rollout and control the sample age —— 设计异步 RL rollout 并控制样本陈旧度
+  orig: 同类题：The GPU is idle and the RL log keeps growing（AI Engineering from Scratch）
+  from: AI Engineering from Scratch（后训练面试题）
+  ref: A
+  a: |
+    - **为什么异步**：同步 RL 中生成阶段被**长尾**样本拖住（一个 batch 要等最长的回答完成），训练卡空闲；Agent 场景工具调用耗时更长。
+    - **架构**：rollout 集群（vLLM/SGLang）持续生成，写入经验缓冲区；训练集群从缓冲区取满一个 batch 就训练；训练若干步后把新权重**广播/同步**给 rollout 引擎（NCCL broadcast 或共享存储），rollout 引擎热更新权重（可在请求之间或中途更新）。
+    - **样本陈旧度（staleness）**：每条样本记录生成时的策略版本 `v_gen`，训练时版本 `v_train`，age = `v_train − v_gen`。
+    - **控制方法**：
+      - 设上限 k（例如 1–4 个版本），超过的丢弃或降权；
+      - 限制缓冲区大小 / 生产速度（back-pressure），避免 rollout 远远跑在前面；
+      - **部分 rollout**（partial rollout）：长样本跨版本继续生成，记录每段的版本；
+      - 重要性采样修正：用生成时策略的 logprob 做 behavior policy，PPO 风格 clip 或截断 IS（AReaL 的 decoupled PPO）；
+      - 监控 age 分布、off-policy 程度（KL 与 clip fraction）。
+    - **吞吐与稳定性的权衡**：允许的陈旧度越大，GPU 利用率越高，但偏离 on-policy 越多，训练越不稳定。
+  keys:
+    - 同步 RL 的长尾问题
+    - 生成与训练解耦 + 权重同步
+    - 用版本号计算样本年龄
+    - 上限、背压、部分 rollout、重要性修正
+    - 吞吐与稳定性的权衡
+
+- id: verl-agentloop
+  topic: rl-sys
+  level: 深挖
+  tags: [verl, Agentic RL, 阿里云]
+  q: verl 的 AgentLoop 是怎么设计的？
+  orig: verl AgentLoop
+  from: 阿里云（AI Infra / Agentic RL 一面）
+  ref: K
+  a: |
+    - **背景**：verl 原本的 rollout 是单轮生成（一次 `generate`）；多轮 Agent 需要“生成 → 解析工具调用 → 执行工具 → 拼接结果 → 继续生成”的循环，且不同样本轮数和耗时差异很大。
+    - **AgentLoop 的思路**：
+      - 每条样本由一个异步的 agent loop 协程驱动（`AgentLoopBase.run()`），在循环中调用推理服务（通过 server 模式的 vLLM/SGLang 异步接口，按 token 进出）并调用工具；
+      - **按 token 管理**轨迹：直接拼接 token id 而不是反复用模板重新 tokenize 文本，避免重新分词导致训练与推理的 token 不一致；
+      - 输出 `prompt_ids`、`response_ids` 和 **response_mask**（模型生成的 token 为 1，工具返回和环境插入的 token 为 0，不计入策略损失）；
+      - 多个 AgentLoopWorker 并发，配合请求级负载均衡（同一轨迹粘在同一推理实例上以复用前缀缓存）；
+      - 可注册自定义 agent loop（单轮、工具调用、多智能体等），工具通过配置注册。
+    - **配套**：异步/部分 rollout 缓解长尾；奖励在轨迹结束后计算（也可分轮）；与 HybridFlow 的训推切换（colocate 时权重在 FSDP 与推理引擎间 reshard）。
+    - 回答时说清楚“轨迹 token 一致性”和“工具 token 的 mask”两点最关键。
+  keys:
+    - 多轮生成—工具—拼接的异步循环
+    - 基于 server 模式推理引擎的异步调用
+    - 按 token id 拼接，避免重新分词不一致
+    - response_mask 屏蔽工具返回 token
+    - 并发 worker、前缀亲和、可插拔 loop
+
+- id: moe-comm
+  topic: ep-precision
+  level: 深挖
+  tags: [MoE, 专家并行, All-to-All, DeepSeek]
+  q: MoE 通信开销与负载不均衡怎么解决？
+  orig: MoE 通信开销与负载不均衡（页面标注该笔试帖含题库广告）
+  from: DeepSeek（笔试帖）
+  ref: K
+  a: |
+    - **通信来源**：专家并行（EP）下，每层 MoE 需要两次 **All-to-All**：dispatch（把 token 发往所在专家的卡）和 combine（结果发回）。通信量 ∝ token 数 × 隐藏维 × top-k，跨节点时尤其慢，可占训练时间 30% 以上。
+    - **降低通信**：
+      - **节点受限路由**（DeepSeek-V3：每 token 最多发往 4 个节点），先跨节点 IB 发到目标节点，再节点内 NVLink 转发；
+      - **通信计算重叠**：DualPipe（双向流水，把一个 micro-batch 的 All-to-All 与另一个的计算重叠）、两个 micro-batch 交错（推理中的 TBO）；
+      - 低精度 dispatch（FP8），DeepEP 等高性能 All-to-All 库（低延迟模式用于 decode）；
+      - 细粒度专家 + 共享专家，减少 top-k 跨卡数量。
+    - **负载不均衡**：
+      - 训练：辅助损失 / 无辅助损失偏置、容量因子；
+      - 系统：热门专家**冗余复制**（EPLB：按统计负载把热专家复制到多卡，再做卡间均衡放置）；动态重排专家位置；
+      - 推理：按请求批动态均衡，大 batch 稀释不均衡。
+    - **其他**：EP 与 TP/DP 的组合（注意力用 DP、专家用 EP），grouped GEMM 处理各专家不同的 token 数。
+  keys:
+    - 两次 All-to-All 的来源与规模
+    - 节点受限路由与分层转发
+    - 通信与计算重叠（DualPipe、双 micro-batch）
+    - 负载均衡损失/偏置与冗余专家 EPLB
+    - grouped GEMM、注意力 DP + 专家 EP
+
+- id: bf16-fp16-train
+  topic: ep-precision
+  level: 基础
+  tags: [混合精度]
+  q: BF16 vs FP16区别？训练/推理中如何选择？
+  from: 美团（博客园汇总所列，非原帖）
+  ref: C
+  also: [[阿里（RAG 项目深挖：半精度）, K]]
+  a: |
+    - **格式**：fp16 是 1/5/10，范围 ±65504，精度约 3.3 位十进制；bf16 是 1/8/7，范围同 fp32，精度约 2.4 位十进制。
+    - **训练**：
+      - 首选 **bf16**：范围大，基本不溢出，不需要 loss scaling，大模型训练更稳；需要 A100 及以上硬件；
+      - fp16：精度高一点，但梯度易下溢、激活易上溢，需要**动态 loss scaling**（loss 乘大数，反向后除回，出现 inf/nan 就跳过该步并减小 scale）；V100 等旧卡只能用 fp16；
+      - 都要保留 fp32 主权重和优化器状态，归约用 fp32 累加。
+    - **推理**：两者都可以；bf16 训练的模型用 fp16 推理可能在大激活处溢出（如某些层的离群值）；fp16 精度更高，有时对数值敏感任务更好。更进一步用 FP8/INT8/INT4 量化。
+    - **FP8**：E4M3（精度高，前向）、E5M2（范围大，反向梯度）；需要细粒度缩放（DeepSeek-V3 用 1×128 / 128×128 块级缩放 + 提升累加精度）。
+  keys:
+    - 两者位宽与范围精度
+    - bf16 不需要 loss scaling，训练首选
+    - fp16 的动态 loss scaling 机制
+    - fp32 主权重与累加
+    - 推理选择与 FP8 格式

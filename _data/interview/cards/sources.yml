@@ -1,0 +1,56 @@
+# Where the card questions come from. Cards cite a source by key (`ref`) and say which company the
+# source attributes the question to (`from`). Answers are written for this site, not copied.
+K:
+  title: 2025—2026 国内大模型算法岗招聘、面经与笔试汇总（keepkeen）
+  url: https://keepkeen.github.io/blog/llm-recruit-interview-roundup/
+M:
+  title: 大模型与 AI Agent 面试题汇编：265 道大厂真题（面灵AI）
+  url: https://www.mianlingai.com/topics/llm-agent-interview-questions-2026/
+C:
+  title: AI infra 面试收录（博客园，按公司整理）
+  url: https://www.cnblogs.com/xmwblogs/p/19669357
+Z:
+  title: 大模型训练系统与分布式训练面试（zlfuu531/llm-study）
+  url: https://github.com/zlfuu531/llm-study/blob/main/17_%E5%A4%A7%E6%A8%A1%E5%9E%8B%E8%AE%AD%E7%BB%83%E7%B3%BB%E7%BB%9F%E4%B8%8E%E5%88%86%E5%B8%83%E5%BC%8F%E8%AE%AD%E7%BB%83%E9%9D%A2%E8%AF%95.md
+T:
+  title: RLHF and Post-Training Interview Topics：A 2026 Specialist Track（techinterview.org）
+  url: https://www.techinterview.org/post/3233475333/rlhf-post-training-interview-topics-2026/
+A:
+  title: Post-training interview questions（AI Engineering from Scratch）
+  url: https://aiengineeringfromscratch.com/interviews/post-training
+O:
+  title: What is asked in an LLM Inference Engineer interview?（Outcome School）
+  url: https://outcomeschool.com/blog/llm-inference-engineer-interview
+D:
+  title: LLM Inference Interview Questions（DataScienceHired）
+  url: https://datasciencehired.com/blog/llm-inference-interview-questions/
+N1:
+  title: 牛客：美团大模型应用实习一面面经
+  url: https://www.nowcoder.com/discuss/957231950148685824
+N2:
+  title: 牛客：Shopee 大模型 / Agent 技术面面经
+  url: https://www.nowcoder.com/feed/main/detail/126fe3c793ef4846a5bd95d88cf48451
+ZP1:
+  title: 牛客：智谱大模型 Agent 算法面经（亲历）
+  url: https://www.nowcoder.com/feed/main/detail/24952c828c59435abd3c302c97fa358d
+ZP2:
+  title: 智谱大模型算法岗面经（亲历，网易号转载，2025-04）
+  url: https://www.163.com/dy/article/JSMT27N00553URHV.html
+MM1:
+  title: 牛客：MiniMax 大语言模型算法工程 12 面（亲历，2024-07）
+  url: https://www.nowcoder.com/discuss/658766866105528320
+MM2:
+  title: 牛客：MiniMax 大模型算法岗（后训练 / SFT / RL 方向）面经（亲历）
+  url: https://www.nowcoder.com/discuss/925527528259743744
+MM3:
+  title: 牛客：MiniMax 大模型后训练岗面经（考点整理）
+  url: https://www.nowcoder.com/discuss/944684898370019328
+BD1:
+  title: 牛客：字节 大模型算法 一二三面 面经（亲历）
+  url: https://www.nowcoder.com/feed/main/detail/0a53917b5eeb4eb9a26085fedbf67e33
+KM:
+  title: 面试大师：月之暗面算法工程师题库（第三方题库）
+  url: https://mianshidashi.cn/interview-questions/moonshot/algorithm-engineer
+AG:
+  title: AgentGuide：公司面试案例（未注明原帖出处）
+  url: https://github.com/adongwanai/AgentGuide/blob/main/docs/04-interview/12-company-interview-cases.md

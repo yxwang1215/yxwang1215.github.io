@@ -13,7 +13,7 @@ extra_js:
 ---
 {%- assign probs = site.data.interview.oj -%}
 <header class="oj-hero">
-  <p class="oj-hero__eyebrow"><a href="{{ '/interview/' | relative_url }}">← 大模型面试复习手册</a></p>
+  <p class="oj-hero__eyebrow"><a href="{{ '/interview/' | relative_url }}">← 大模型面试复习手册</a> · <a href="{{ '/interview/review/' | relative_url }}">记忆卡片</a></p>
   <h1>LLM 手撕 OJ</h1>
   <p class="oj-hero__lead">
     {{ probs.size }} 道大模型面试高频手撕题。代码在你的浏览器里运行（Pyodide + NumPy），提交后立刻判题，不经过任何服务器。

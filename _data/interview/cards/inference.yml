@@ -1,0 +1,491 @@
+# Knowledge cards: inference and serving. Schema: see foundations.yml.
+
+- id: prefill-decode
+  topic: basics
+  level: 基础
+  tags: [Prefill, Decode]
+  q: What is the difference between prefill and decode? Why is decode memory bound?
+  orig: 原文为两道题：What is the difference between prefill and decode? / Why is decode memory bound?
+  from: Outcome School（推理工程师面试）
+  ref: O
+  a: |
+    - **Prefill**：一次性并行处理整个 prompt，算出所有位置的 KV 并写入 cache，输出第一个 token。是大矩阵乘（`[s, h] × [h, h]`），**计算受限**；决定 **TTFT**（首 token 延迟）。
+    - **Decode**：每步只输入 1 个新 token，读取全部权重和历史 KV，算出下一个 token。决定 **TPOT/ITL**（每个输出 token 的间隔）。
+    - **为什么 decode 访存受限**：每步要把全部权重（7B bf16 约 14 GB）和 KV cache 从 HBM 读一遍，但每个权重只参与 batch 个 token 的乘加：算术强度约等于 batch 大小（远低于 H100 约 300 FLOPs/字节的拐点）。所以单 batch 的 decode 速度上限 ≈ 带宽 / 模型字节数（H100 3.35 TB/s、7B bf16 → 约 240 token/s）。
+    - **推论**：提高 decode 效率靠增大 batch（连续批处理）、减少读的字节（量化、GQA/MLA 减 KV）、一次读权重产出多个 token（投机解码）。PD 分离也源于两阶段特性不同。
+  keys:
+    - prefill 并行处理 prompt，计算受限，决定 TTFT
+    - decode 每步一个 token，决定 TPOT
+    - decode 每步读全部权重与 KV，算术强度≈batch
+    - 单流速度上限≈带宽/模型字节
+    - 优化方向：批处理、量化、投机解码
+
+- id: kv-size
+  topic: kvcache
+  level: 基础
+  tags: [KV Cache, 计算, 智谱]
+  q: 同参数同序列长度，计算kvcache大小
+  orig: 智谱面试同时要求“给定模型层数+隐藏层维度，估算参数量级”；同类题：What is the KV cache and how big is it?（Outcome School）
+  from: 智谱（Agent 算法岗，亲历）
+  ref: ZP1
+  also: [[Outcome School（推理工程师面试：KV cache 有多大）, O], [字节；网易（KV Cache 是什么？是否需要重算历史 token？）, M]]
+  hint: 2（K 和 V）× 层数 × KV 头数 × 头维 × 序列长度 × batch × 每元素字节。
+  a: |
+    - **公式**：`KV = 2 × L × n_kv × d_head × s × b × bytes`。MHA 时 `n_kv × d_head = h`。
+    - **例 1**：Llama 2-7B（L=32，h=4096，MHA），bf16：每 token `2×32×4096×2 = 512 KB`；4K 上下文单序列 2 GB；batch 32 时 64 GB，超过权重（14 GB）的 4 倍。
+    - **例 2**：Llama 3-8B（L=32，8 个 KV 头 × 128 维，GQA）：每 token `2×32×1024×2 = 128 KB`，是 MHA 的 1/4。
+    - **例 3**：Llama 3-70B（L=80，8×128）：每 token 320 KB；128K 上下文单序列约 40 GB。
+    - **参数量估算**（同场追问）：每层约 `12h²`（注意力 4h²、FFN 8h²；SwiGLU 中间维 8h/3 时 FFN 也是 8h²；GQA 时注意力略少），加嵌入 `V·h`（若输出层不共享再加一份）。例：L=32、h=4096 → `12×32×4096² ≈ 6.4B` + 嵌入 → 约 7B。
+    - **为什么需要 KV cache**：自回归每步只需要新 token 的 Q 与历史的 K、V；不缓存则每步重算全部前缀（O(s²) → 缓存后每步 O(s)）。
+  keys:
+    - 公式 2·L·n_kv·d_head·s·b·bytes
+    - 能算出具体数值
+    - GQA 缩小 KV 的倍数
+    - 参数量 12Lh² + 嵌入
+    - 缓存避免重算前缀
+
+- id: token500
+  topic: basics
+  level: 基础
+  tags: [KV Cache]
+  q: An LLM generates one token at a time. Why isn't generating the 500th token 500 times more expensive than generating the first?
+  from: DataScienceHired（推理面试题）
+  ref: D
+  a: |
+    - 有 **KV cache**：前 499 个 token 的 K、V 已经算好并缓存，第 500 步只需为新 token 做一次前向：线性层计算量与第 1 步相同（`2N` FLOPs），只有注意力部分要和 500 个历史 KV 做点积，开销随长度**线性**增长，而且在短上下文时远小于线性层。
+    - 没有 KV cache 时，每步都要重算整个前缀，第 t 步的计算量 ∝ t（注意力 ∝ t²），总成本 O(n²)~O(n³)。
+    - 实际上，长上下文时 decode 每步要读的 KV 越来越多（访存受限），所以后面的 token 会略慢；超长上下文时注意力与 KV 读取会成为主要成本，这就是 GQA/MLA、稀疏注意力要解决的问题。
+  keys:
+    - KV cache 缓存历史 K/V
+    - 每步线性层计算量恒定
+    - 注意力开销随长度线性增长
+    - 无缓存时成本平方增长
+    - 长上下文下 KV 读取成为主导
+
+- id: continuous-batching
+  topic: scheduling
+  level: 基础
+  tags: [连续批处理, 调度]
+  q: What is continuous batching?
+  orig: 同类题：推理动态批 vs 静态批？（美团，博客园汇总）
+  from: Outcome School（推理工程师面试）
+  ref: O
+  also: [[美团（博客园汇总所列：推理动态批 vs 静态批）, C]]
+  a: |
+    - **静态批**：凑满一批一起开始，必须等批内最长的请求结束才能放下一批 → 短请求结束后的槽位空转，新请求排队等待，GPU 利用率低、延迟高。
+    - **动态批**（请求级）：按时间窗口凑批，仍是整批进整批出。
+    - **连续批处理（iteration-level scheduling，Orca 2022）**：每个 decode 步重新组 batch：完成的请求立即移出，新请求立即加入（其 prefill 可与其他请求的 decode 一起算）。批大小始终接近上限，吞吐提升数倍到 20 倍以上。
+    - **实现要点**：
+      - 不同请求长度不同，注意力需按请求独立处理（varlen / PagedAttention 的块表）；
+      - KV cache 动态分配（PagedAttention），否则无法高效插入新请求；
+      - **chunked prefill**：把长 prompt 的 prefill 切块，与 decode 混合在一个步里，避免长 prefill 阻塞所有 decode 造成卡顿（TPOT 尖峰）；
+      - 调度策略：显存不足时抢占（swap 到 CPU 或丢弃后重算）、优先级、公平性。
+  keys:
+    - 静态批的空转与排队问题
+    - 每个迭代步重新组 batch
+    - 完成即出、新请求即入
+    - 依赖 varlen 注意力与分页 KV
+    - chunked prefill 与抢占策略
+
+- id: paged-attention
+  topic: kvcache
+  level: 进阶
+  tags: [PagedAttention, vLLM, 美团]
+  q: vLLM 的 PagedAttention 怎么实现，解决了 KV Cache 的什么问题？
+  orig: 同类题：What problem does paged attention solve?（Outcome School）；vLLM 核心原理？动态批处理和显存管理的创新？（腾讯/快手/字节）
+  from: 美团（大模型应用实习一面，亲历）
+  ref: N1
+  also: [[腾讯；快手；字节（vLLM 核心原理与 PagedAttention）, M], [DeepSeek（笔试帖：vLLM PagedAttention + 投机解码）, K]]
+  a: |
+    - **解决的问题**：传统实现给每个请求按最大长度预留**连续**的 KV 显存 → 内部碎片（预留未用）、外部碎片、无法共享；vLLM 论文测得已有系统只有 20%–40% 的 KV 显存被有效利用。
+    - **实现**：借鉴操作系统虚拟内存分页：
+      - KV cache 切成固定大小的**块**（如每块 16 个 token）；
+      - 每个请求维护**块表**（逻辑块 → 物理块），按需分配，物理块不必连续；
+      - 注意力 kernel 根据块表从不连续的块读 K/V；
+      - 浪费只在每个请求的最后一个块内（< 4%）。
+    - **带来的能力**：
+      - 显存利用率接近满 → batch 更大，吞吐提升 2–4 倍；
+      - **共享**：并行采样、beam search 的共同前缀共享物理块（引用计数 + 写时复制）；前缀缓存（相同系统提示）；
+      - 抢占：按块换出到 CPU 或丢弃重算。
+    - **vLLM 整体**：PagedAttention + 连续批处理 + 调度器 + 自动前缀缓存（按块哈希）+ chunked prefill + CUDA Graph + 多种量化与投机解码；V1 架构将调度与执行分进程，降低 CPU 开销。
+  keys:
+    - 连续预留导致碎片，利用率低
+    - 固定大小块 + 块表映射
+    - kernel 按块表读取不连续 KV
+    - 共享前缀与写时复制
+    - 提升 batch 和吞吐；vLLM 其他组件
+
+- id: flashattn-infer
+  topic: engine
+  level: 进阶
+  tags: [FlashAttention, 月之暗面]
+  q: FlashAttention 的核心原理是什么，为什么能降低长序列 attention 的显存和 IO 开销？
+  orig: 同类题：FlashAttention 的核心原理是什么，解决了什么瓶颈？（美团）；You already use Flash Attention to speed up training. Does it help inference too, and why?（DataScienceHired）
+  from: 月之暗面（第三方题库）
+  ref: KM
+  also: [[美团（大模型应用实习一面，亲历）, N1], [DataScienceHired（推理面试题：训练用了 FlashAttention，推理也有帮助吗）, D]]
+  a: |
+    - **瓶颈**：标准注意力要把 `s×s` 的分数矩阵 S 和 softmax 结果 P 写入 HBM 再读回，显存 O(s²)，并且是**访存受限**（逐元素 softmax 的算术强度低）。
+    - **原理**：
+      - **分块（tiling）**：Q 分块常驻 SRAM，逐块加载 K、V；
+      - **online softmax**：维护每行的当前最大值 m 和分母 l，新块到来时用 `exp(m_old − m_new)` 修正之前的累加结果，最后一次性归一化；
+      - **算子融合**：QKᵀ、mask、softmax、乘 V 在一个 kernel 内完成，S、P 从不写回 HBM；
+      - **反向重计算**：只存输出 O 和每行的 logsumexp，反向时重算 S、P。
+    - **效果**：结果精确（不是近似）；显存 O(s)；HBM 访问从 `O(s·d + s²)` 降到 `O(s²d²/M)`（M 为 SRAM 大小）；长序列训练加速 2–4 倍。
+    - **推理中**：prefill 阶段收益和训练相同（长 prompt）；decode 阶段 Q 只有 1 行，瓶颈是读 KV，需用 **FlashDecoding**（沿 KV 长度切分并行，再归约）或 PagedAttention kernel；FlashInfer/FA3 支持分页 KV。
+  keys:
+    - 瓶颈：s² 矩阵读写 HBM，访存受限
+    - 分块 + online softmax 修正
+    - 融合，中间结果不落 HBM
+    - 反向重算，显存 O(s)，结果精确
+    - decode 需要 FlashDecoding
+
+- id: infer-oom
+  topic: engine
+  level: 进阶
+  tags: [OOM, 排障, 月之暗面]
+  q: 大模型推理时出现 OOM，如何从 batch、输入长度、KV Cache、临时张量峰值和算子实现排查？
+  from: 月之暗面（第三方题库）
+  ref: KM
+  a: |
+    - **先算账**：权重 + KV cache（`2·L·n_kv·d·s·b·bytes`）+ 激活/临时张量 + 框架开销（CUDA context 约 0.5–1 GB、CUDA Graph 缓冲、NCCL 缓冲）。对比是哪一项超了。
+    - **batch 与长度**：KV 与 `b × s` 成正比；长 prompt 的 prefill 激活峰值与 `s` 成正比（注意力若未用 FlashAttention 则 ∝ s²）。限制 `max_num_seqs`、`max_num_batched_tokens`、`max_model_len`，开启 chunked prefill 降低峰值。
+    - **KV cache**：vLLM 预先按 `gpu_memory_utilization` 分配 KV 池，OOM 常发生在 profile 阶段或其他进程也占显存时；调低比例或减并发；KV 量化（FP8）。
+    - **临时张量峰值**：
+      - **logits**：`b × s × V` 的 fp32 logits（返回全部位置 logprob 时）非常大 → 只算最后位置、分块计算；
+      - 采样时排序/top-p 对完整词表的临时张量；
+      - MoE 的 dispatch 缓冲、量化反量化的临时权重；
+      - 用 `torch.cuda.memory_stats` / snapshot 找峰值发生的算子。
+    - **算子实现**：未用融合 kernel（注意力回退到 eager 实现）；某些量化 kernel 需要反量化整层权重；CUDA Graph 为多个 batch 形状各保留缓冲；碎片（`expandable_segments`）。
+    - **其他**：多进程/多实例重复加载、TP 配置错误导致权重未切分、内存泄漏（请求结束未释放）。
+  keys:
+    - 拆分权重、KV、激活、框架开销
+    - batch 与长度限制、chunked prefill
+    - KV 池预分配比例与 KV 量化
+    - logits 与采样等临时张量峰值
+    - 算子回退、反量化、CUDA Graph、碎片
+
+- id: quant-tradeoff
+  topic: quant
+  level: 进阶
+  tags: [量化, GPTQ, AWQ]
+  q: 模型剪枝 / 量化：GPTQ、AWQ、PTQ、QAT 的区别与选型？INT8 / FP16 / BF16 / FP32 精度差异与训练选型？
+  orig: 同类题：What are the trade-offs of quantization?（Outcome School）；量化（GPTQ/AWQ/FP8）精度 vs 性能 tradeoff？（Meta/美团，博客园汇总）
+  from: 爱奇艺
+  ref: M
+  also: [[Outcome School（推理工程师面试）, O], [Meta；美团（博客园汇总所列：GPTQ/AWQ/FP8 精度与性能权衡）, C]]
+  a: |
+    - **PTQ（训练后量化）**：用少量校准数据直接量化，不训练，便宜；**QAT（量化感知训练）**：训练中插入伪量化（STE 反传），低比特（≤4 bit）下精度更好但成本高。
+    - **GPTQ**：逐层、按列量化权重，用校准数据的 Hessian（`XXᵀ`）的逆把量化误差补偿到尚未量化的列（OBQ 的近似），INT4/INT3 仅权重量化效果好。
+    - **AWQ**：观察到约 1% 的权重通道对应激活幅值大、很重要；按激活幅值给通道**缩放**（`s` 由搜索确定）后再量化，保护显著通道，不需要反传，泛化好。
+    - **SmoothQuant**：W8A8，把激活中的离群值通过逐通道缩放“迁移”到权重上，使激活也能 INT8。
+    - **FP8**（Hopper）：E4M3 权重与激活，精度损失很小，计算吞吐翻倍，部署简单，成为主流。
+    - **权衡**：
+      - 只量化权重（W4A16）：省显存与带宽，decode（访存受限）加速明显，prefill 不一定快（需要反量化）；
+      - 权重+激活（W8A8、FP8）：计算也加速，适合高吞吐大 batch；
+      - KV cache 量化：长上下文/高并发收益大；
+      - 精度：数学、代码、长上下文和小模型对量化更敏感，要在目标任务上评测，而不仅看困惑度。
+    - **精度格式**：fp32（训练主权重/累加）、bf16（训练首选）、fp16（推理或旧卡训练需 loss scaling）、int8/fp8/int4（推理）。
+  keys:
+    - PTQ 与 QAT 的区别
+    - GPTQ 用 Hessian 补偿误差
+    - AWQ 按激活保护显著通道
+    - SmoothQuant 与 FP8
+    - 仅权重 vs 权重激活量化的速度精度权衡与评测
+
+- id: quant-output
+  topic: quant
+  level: 基础
+  tags: [量化, 投机解码]
+  q: Does quantization change what a model outputs? Does speculative decoding change the model's output distribution?
+  orig: 原为两道 FAQ 题
+  from: DataScienceHired（推理面试题）
+  ref: D
+  a: |
+    - **量化会改变输出**：权重/激活被近似，logits 有微小偏差，greedy 下某些位置的 argmax 可能翻转，之后的生成就分叉了。好的量化（FP8、AWQ INT4）在基准上的差异通常在 1 个点以内，但在长推理、数学、低资源语言上可能更明显。所以量化是**有损**优化，需要在目标任务上评测。
+    - **投机解码不改变分布**（采样版本）：用拒绝采样——草稿 token x 以 `min(1, p(x)/q(x))` 的概率接受，被拒绝时从残差分布 `norm(max(0, p − q))` 重采样，可以证明最终每个 token 服从目标模型分布 p。greedy 下只接受与目标模型 argmax 一致的 token，输出与目标模型逐 token 相同。
+    - **注意**：实践中浮点非确定性（批处理大小不同导致的计算顺序差异）也可能让结果有微小差异，与算法本身无关；一些“有损”投机变体（宽松接受、典型接受）会改变分布。
+    - **验证加速是否合理**（同源追问 “Is a speedup valid if the model outputs change?”）：无损优化应逐 token 或在分布上与基线一致；有损优化必须报告质量指标的变化。
+  keys:
+    - 量化是有损的，可能翻转 argmax
+    - 需要在目标任务上评测量化影响
+    - 投机解码的拒绝采样保证分布不变
+    - greedy 下逐 token 一致
+    - 浮点非确定性与有损变体的区分
+
+- id: spec-decode
+  topic: specdec
+  level: 进阶
+  tags: [投机解码]
+  q: 推测解码（speculative decoding）的原理是什么？它不适用于哪些模型？
+  orig: 同类题：How does speculative decoding work and when does it fail?（Outcome School）；what happens if the draft model is bad at predicting the target model?（DataScienceHired）
+  from: 未注明公司
+  ref: M
+  also: [[Outcome School（推理工程师面试）, O], [DataScienceHired（推理面试题：草稿模型预测很差时会怎样）, D]]
+  a: |
+    - **原理**：decode 访存受限，验证 k 个 token 的前向和生成 1 个 token 的耗时相近。用便宜的**草稿**（小模型、Medusa 多头、EAGLE 特征层预测、n-gram/提示查找）先猜 k 个 token，目标模型一次前向并行验证，按拒绝采样接受前缀，加上一个修正/奖励 token。每次目标前向产出 `1 + 接受数` 个 token。
+    - **加速比**：取决于接受率 α 和草稿成本；期望每轮产出 `(1 − α^{k+1})/(1 − α)` 个 token。
+    - **何时失效**：
+      - **草稿质量差**（接受率低）：多做了草稿计算和验证，反而更慢；
+      - **大 batch / 高并发**：系统已经是计算受限，验证多个 token 不再“免费”，收益下降甚至为负；
+      - 高温度采样、创造性任务，分布难预测；
+      - 草稿与目标**词表不一致**（需对齐或通用方案）；
+      - 某些结构：MoE（验证时更多专家被激活、访存增加）、线性注意力/SSM（状态回滚麻烦，需要保存中间状态）、超长上下文下注意力成为瓶颈；
+      - 草稿模型本身占显存，挤占 KV cache。
+    - **主流**：EAGLE-3、MTP 头（DeepSeek-V3 的多 token 预测模块可直接做草稿）、树状验证（一次验证多个候选分支）。
+  keys:
+    - 草稿猜测、目标并行验证、拒绝采样
+    - 加速比与接受率的关系
+    - 草稿差或大 batch 时失效
+    - 词表不一致、MoE、SSM 等结构问题
+    - EAGLE、MTP、树状验证
+
+- id: pd-disagg
+  topic: scheduling
+  level: 进阶
+  tags: [PD 分离]
+  q: PD 分离（Prefill / Decode 分离）是什么？为什么能提升整体吞吐？
+  from: 未注明公司
+  ref: M
+  a: |
+    - **定义**：prefill 和 decode 放在不同的 GPU 实例（池）上运行；prefill 完成后把 KV cache 通过高速网络（NVLink/RDMA，Mooncake 的 KV 传输引擎、NIXL）传给 decode 实例继续生成（DistServe、Splitwise、Mooncake）。
+    - **为什么有效**：
+      - **干扰消除**：混部时，长 prefill 会阻塞同批 decode，TPOT 出现尖峰；decode 也拖慢 prefill；分离后两个 SLO（TTFT、TPOT）各自可控；
+      - **资源特性不同**：prefill 计算受限，适合高算力卡、较小 batch、较大 TP；decode 访存受限，适合大 batch、大显存放 KV；可以**分别选择并行配置和卡数比例**，甚至不同型号硬件；
+      - 在满足 SLO 的前提下，每卡 goodput（满足 SLO 的吞吐）提升。
+    - **代价**：KV 传输带宽与延迟（长 prompt 的 KV 很大）；两池比例需按负载动态调整；系统复杂度高；小规模部署不划算（chunked prefill 混部是替代方案）。
+    - **大规模实践**：DeepSeek 推理部署 prefill 与 decode 分别用不同的 EP/DP 配置；Kimi 的 Mooncake 以 KV cache 为中心调度。
+  keys:
+    - 两阶段放不同实例，传输 KV
+    - 消除 prefill 对 decode 的干扰
+    - 计算受限 vs 访存受限，分别配置
+    - 提升满足 SLO 的 goodput
+    - 代价：KV 传输与比例调度；替代方案 chunked prefill
+
+- id: prefix-ssd
+  topic: kvcache
+  level: 深挖
+  tags: [前缀缓存, KV 存储, 字节]
+  q: 请求发起后 prefix cache 命中、但 KV 已下沉到 SSD，取回链路是怎样的？同步到 GPU 要不要经过主存？
+  orig: 同场追问：KV Cache 在 prefix 复用场景为什么特别重要？做这块时你平时看哪些指标？
+  from: 字节
+  ref: M
+  a: |
+    - **分层 KV 存储**：GPU HBM（热）→ CPU DRAM（温）→ 本地 SSD / 分布式存储（冷）；按块（如每 16/64 token 一块，用前缀哈希做键）管理，LRU 等策略下沉（Mooncake、LMCache、SGLang HiCache）。
+    - **取回链路**：
+      1. 调度器用前缀哈希在全局索引中查到命中块及其所在层级与位置；
+      2. 为请求在 GPU KV 池中分配目标块；
+      3. 从 SSD 读取：常规路径是 **SSD → 主存（pinned buffer）→ GPU（cudaMemcpyAsync / DMA）**；
+      4. 若硬件与驱动支持 **GPUDirect Storage（GDS）**，可以 **SSD 直接 DMA 到 GPU 显存，绕过主存**（cuFile 接口），减少 CPU 拷贝和内存带宽占用；跨机的远端 KV 则用 GPUDirect RDMA 直达显存；
+      5. 加载与计算**重叠**：按层流水（先加载第 1 层的 KV 就开始算第 1 层，或者先算未命中部分的 prefill），避免等全部加载完；
+      6. 只需对未命中的后缀做 prefill。
+    - **是否值得取回**：比较“从 SSD 读的时间”与“重新 prefill 的时间”。SSD 带宽每盘约数 GB/s，长前缀（数万 token）通常读取更快，短前缀直接重算更划算。
+    - **重要性与指标**：多轮对话、Agent、系统提示、RAG 文档复用中，前缀占输入的大部分，命中能大幅降低 TTFT 和 prefill 计算。看**命中率（按 token 计）**、节省的 prefill token 数、TTFT 分布、各层存储的读带宽与延迟、驱逐率、取回耗时占比。
+  keys:
+    - 分层存储与前缀哈希索引
+    - 常规路径经主存 pinned buffer
+    - GDS 可 SSD 直达 GPU、RDMA 跨机
+    - 按层流水重叠、仅 prefill 未命中后缀
+    - 读取与重算的取舍；命中率等指标
+
+- id: stream-output
+  topic: serving
+  level: 基础
+  tags: [流式输出, 美团]
+  q: 大模型为什么逐 token 流式输出？底层用的是什么协议？
+  from: 美团
+  ref: M
+  a: |
+    - **为什么**：自回归模型本来就是逐 token 生成，完整回答可能需要几秒到几分钟；流式输出让用户在 TTFT 后就开始看到内容，**感知延迟**大幅降低；也便于中途取消、节省算力。
+    - **协议**：
+      - 最常见是 **SSE（Server-Sent Events）**：HTTP 长连接，`Content-Type: text/event-stream`，服务器持续发送 `data: {...}\n\n` 事件，结束时发送 `data: [DONE]`（OpenAI 兼容 API）；基于 HTTP/1.1 分块传输或 HTTP/2，单向（服务器 → 客户端），实现简单、穿透代理好；
+      - **WebSocket**：双向，适合语音/实时交互；
+      - **gRPC 服务端流**：服务间通信（如网关到推理引擎）。
+    - **工程注意**：Nginx 等代理要关闭响应缓冲（`proxy_buffering off`）；多字节字符/分词边界的增量解码（不能单独解码一个 token，需按累计文本做差）；心跳保持连接；客户端断开要通知引擎中止生成；工具调用的流式解析。
+  keys:
+    - 自回归逐 token 生成，降低感知延迟
+    - SSE 协议细节（text/event-stream、[DONE]）
+    - WebSocket 与 gRPC 流的场景
+    - 代理缓冲与增量解码问题
+    - 断开取消生成
+
+- id: latency-opt
+  topic: serving
+  level: 进阶
+  tags: [延迟优化, 系统设计]
+  q: 大模型 API 服务的响应延迟如何优化？
+  orig: 同类题：如何优化大模型推理延迟/吞吐？（谈量化、KV Cache、批处理）（阿里，博客园汇总）
+  from: 网易
+  ref: M
+  also: [[阿里（通义千问，博客园汇总所列：推理延迟/吞吐优化）, C]]
+  a: |
+    先拆解延迟：**排队时间 + TTFT（prefill）+ 输出 token 数 × TPOT + 网络与后处理**。
+    - **降 TTFT**：前缀缓存（系统提示、多轮历史）、chunked prefill、PD 分离、更大 TP、限制 prompt 长度（压缩、精简上下文）、更快的 prefill kernel。
+    - **降 TPOT**：量化（权重 INT4/FP8 减少每步读取字节）、投机解码、GQA/MLA 模型、TP 多卡、CUDA Graph 降低调度开销、避免批次过大（延迟与吞吐的权衡）。
+    - **降排队**：扩容与自动伸缩、负载均衡（按 KV 占用/队列长度路由，前缀亲和）、优先级调度、限流。
+    - **减少输出 token**：控制回答长度、推理模型限制思考预算、结构化输出减少冗余。
+    - **模型选择**：路由简单请求到小模型；蒸馏。
+    - **工程**：流式输出、就近部署、长连接复用、tokenizer 和后处理异步化。
+    - **衡量**：TTFT、TPOT 的 P50/P99，端到端延迟，满足 SLO 的吞吐（goodput）。
+  keys:
+    - 拆解为排队、TTFT、TPOT×长度、网络
+    - 降 TTFT：前缀缓存、chunked prefill、PD 分离
+    - 降 TPOT：量化、投机解码、TP、CUDA Graph
+    - 调度与扩容降排队
+    - 减少输出长度、模型路由；看 P99
+
+- id: serve-70b
+  topic: serving
+  level: 深挖
+  tags: [系统设计]
+  q: Serve one 70 billion parameter model to 10,000 concurrent users with a time to first token under 500 milliseconds, and stay within a fixed GPU budget. Design it.
+  orig: 同类题：设计百万 QPS Llama 推理 Serving 系统（Meta/OpenAI/美团，博客园汇总）
+  from: Outcome School（推理工程师面试）
+  ref: O
+  also: [[Meta；OpenAI；美团（博客园汇总所列：百万 QPS 推理服务设计）, C]]
+  a: |
+    1. **澄清需求**：平均/最大输入输出长度、TPOT 目标、请求分布（多轮？共享前缀？）、可用卡型（H100 80G？）、可用性要求。
+    2. **单副本算账**：70B FP8 权重约 70 GB（bf16 140 GB）；H100×4（TP=4）或 ×8。KV（GQA 8 头）每 token 约 320 KB（bf16）/ 160 KB（FP8）。若平均上下文 4K，每请求约 0.6–1.3 GB；每副本剩余显存可容纳约 100–300 并发。
+    3. **副本数**：10,000 并发 / 每副本并发上限 → 例如 50 个副本 × 8 卡 = 400 卡；若超预算，就要提高每副本并发：FP8 权重与 KV、前缀缓存、限制最大长度、更大的 TP 域。
+    4. **满足 TTFT<500ms**：
+       - chunked prefill 或 **PD 分离**，避免 prefill 被 decode 阻塞；
+       - 前缀缓存（共享系统提示可省大量 prefill）；
+       - 准入控制：超载时排队/拒绝，而不是让所有人的 TTFT 都超标；
+       - 估算 prefill 速度：70B 每 token 约 140 GFLOPs，4K prompt ≈ 0.57 PFLOPs，8×H100 FP8（约 15 PFLOPS 峰值、40% 利用率）≈ 0.1 s，可行，但并发 prefill 需排队管理。
+    5. **路由与调度**：KV 感知 + 前缀亲和的负载均衡；SLO 感知调度；自动扩缩容。
+    6. **成本降低**：FP8 量化、投机解码（低负载时）、按时段伸缩、简单请求路由到小模型。
+    7. **可观测与降级**：TTFT/TPOT P99、队列长度、KV 利用率；超载降级（截断上下文、降低 max tokens）。
+    - 面试官“削减 GPU 预算”时：先量化和前缀缓存提高单卡并发，再收紧 SLO 外的指标（如允许 TPOT 稍慢以增大 batch），明确告知取舍。
+  keys:
+    - 先澄清输入输出长度与 SLO
+    - 权重与 KV 的显存账，单副本并发
+    - 由并发推出副本数与卡数
+    - TTFT 手段：PD 分离/chunked prefill、前缀缓存、准入控制
+    - 路由、扩缩容、量化降本、监控与降级
+
+- id: kv-10x
+  topic: kvcache
+  level: 深挖
+  tags: [KV Cache, 成本, 排障]
+  q: KV Cache 导致推理成本 10x 高于预期，如何诊断和修复？
+  from: OpenAI；Meta（博客园汇总所列，非原帖）
+  ref: C
+  a: |
+    - **诊断**：
+      - 统计真实请求的输入/输出长度分布：是否有超长上下文（多轮历史无限累积、RAG 塞入大量文档、工具输出全文回填）；
+      - KV 每 token 大小是否与预期一致：模型是否是 MHA 而不是 GQA；KV 是否以 fp32 存储；TP 切分是否让 KV 被复制（KV 头数 < TP 度）；
+      - KV 池利用率与碎片：预留式分配、最大长度设置过大导致每请求预留过多；
+      - 前缀缓存命中率：系统提示/多轮历史是否因模板变化（时间戳、随机 ID 放在前面）而无法命中；
+      - 抢占与重算：显存不足导致频繁抢占、丢弃后重新 prefill，计算浪费；
+      - 并发与 batch：KV 不够导致 batch 小，GPU 每 token 成本上升。
+    - **修复**：
+      - 上下文管理：截断/摘要多轮历史、精简 RAG 片段、工具输出压缩；
+      - 模板稳定：把变化内容放在提示末尾，提升前缀复用；
+      - PagedAttention 与合理的 max_model_len；
+      - KV 量化（FP8/INT8）、GQA/MLA 模型；
+      - 分层 KV 存储（CPU/SSD）存放可复用前缀；
+      - 稀疏/滑窗注意力或 KV 驱逐（有损，需评测）；
+      - PD 分离与合适的并行配置。
+    - 修复后对比每百万 token 成本、并发数与 P99 延迟。
+  keys:
+    - 先看请求长度分布与上下文膨胀来源
+    - 核对 KV 每 token 大小（MHA/精度/TP 复制）
+    - 分配碎片、前缀缓存命中、抢占重算
+    - 上下文管理与模板稳定化
+    - KV 量化、分层存储、驱逐；量化成本对比
+
+- id: long-context-limit
+  topic: basics
+  level: 进阶
+  tags: [长上下文]
+  q: 为什么不干脆把上下文窗口做得更大？把上下文扩到 1000K 会遇到哪些核心资源瓶颈？
+  from: 小红书；腾讯
+  ref: M
+  a: |
+    - **KV cache 显存**：Llama 3-70B 每 token 320 KB，1M token 约 320 GB，单个请求就要多张卡，几乎无法并发。
+    - **计算**：prefill 注意力 O(s²)，1M token 时注意力计算远超线性层；TTFT 以分钟计。
+    - **decode 带宽**：每步要读全部 KV，1M 上下文时读 KV 远多于读权重，TPOT 显著变慢。
+    - **训练**：需要大量真正的长依赖数据（稀缺）、序列并行、长序列激活显存，训练成本高；位置编码外推。
+    - **效果**：有效上下文常远小于名义上下文（RULER 等评测中性能随长度下降，lost in the middle），注意力稀释、干扰信息多；长上下文不一定比检索 + 短上下文好。
+    - **成本**：按 token 计费，长上下文对用户也很贵。
+    - **方向**：MLA、稀疏注意力（DSA、NSA）、混合线性注意力、KV 压缩与分层存储、上下文工程（检索、摘要、记忆）代替一味加长。
+  keys:
+    - KV cache 显存随长度线性增长、数值例子
+    - prefill 注意力 O(s²)
+    - decode 读 KV 的带宽瓶颈
+    - 训练数据与有效上下文问题
+    - 稀疏/线性注意力与上下文工程等方向
+
+- id: verify-speedup
+  topic: engine
+  level: 进阶
+  tags: [性能测试, 方法论]
+  q: How do you verify that a speedup is real?
+  orig: 同源追问：Tell me about a time an optimization broke correctness.
+  from: Outcome School（推理工程师面试）
+  ref: O
+  a: |
+    - **正确性先行**：无损优化应与基线逐 token 一致（greedy、固定种子）或在 logits 上误差在数值容忍内；有损优化（量化、KV 压缩）必须报告目标任务的质量指标。
+    - **公平对比**：同硬件、同驱动和库版本、同输入数据分布（真实长度分布而不是只测一种长度）、同并发/批大小、同 SLO 设定；基线也要调到最优配置。
+    - **测量方法**：预热（排除编译、CUDA Graph 捕获、缓存冷启动）；多次重复取中位数与方差；GPU 计时用 CUDA event 或同步后计时（避免异步导致只测到下发时间）。
+    - **指标完整**：吞吐（tokens/s）与延迟（TTFT、TPOT 的 P50/P99）同时报告；在一系列负载下画吞吐-延迟曲线，避免只挑对自己有利的点；显存占用变化。
+    - **归因**：profiler 确认加速来自预期的 kernel/阶段；做消融，逐个开关优化项。
+    - **端到端**：微基准的 kernel 加速要验证能否转化为端到端加速（阿姆达尔定律）。
+  keys:
+    - 先验证正确性或报告质量
+    - 同环境同负载的公平对比与基线调优
+    - 预热、重复、正确的 GPU 计时
+    - 吞吐与尾延迟一起报告、负载曲线
+    - profiler 归因与端到端验证
+
+- id: text-to-output
+  topic: basics
+  level: 基础
+  tags: [推理流程, 字节]
+  q: 讲一下文本输入大模型到输出的过程
+  orig: 同场追问“decoding策略”
+  from: 字节（大模型算法三面，亲历）
+  ref: BD1
+  a: |
+    1. **模板与分词**：按 chat template 拼接系统提示、对话轮次与特殊 token，tokenizer 转为 token id。
+    2. **嵌入**：查嵌入表得到 `[s, h]` 向量（位置信息由 RoPE 在注意力中注入）。
+    3. **Prefill**：经过 L 层 Transformer block（RMSNorm → 带 RoPE 的因果注意力 → 残差 → RMSNorm → FFN/MoE → 残差），同时把每层 K、V 写入 KV cache。
+    4. **输出层**：最后一层表示经 final norm 和 lm_head 得到最后位置的 logits `[V]`。
+    5. **解码策略**：
+       - greedy（取 argmax）、beam search（保留 top-B 序列，翻译常用，开放生成易重复）；
+       - 采样：温度缩放 → top-k / top-p / min-p 截断 → 按概率采样；重复惩罚、频率/存在惩罚；
+       - 约束解码（JSON schema、语法）通过 mask 非法 token 实现。
+    6. **Decode 循环**：新 token 追加，复用 KV cache 只算新 token，直到 EOS、停止词或最大长度。
+    7. **反分词**：增量解码 token 为文本，流式返回；后处理（工具调用解析、去除思考内容）。
+  keys:
+    - 模板与分词
+    - 嵌入与逐层前向
+    - prefill 写入 KV cache，lm_head 出 logits
+    - 解码策略：greedy、beam、温度与 top-k/top-p
+    - decode 循环与停止条件、反分词
+
+- id: prefix-cache-why
+  topic: kvcache
+  level: 进阶
+  tags: [前缀缓存, RadixAttention, Prompt Cache]
+  q: Prompt Cache 和多模型缓存适配是怎么实现的？
+  from: 未注明公司
+  ref: M
+  a: |
+    - **Prompt Cache（前缀缓存）**：对相同前缀（系统提示、few-shot、文档、多轮历史）复用已算好的 KV，只对新增后缀做 prefill。
+    - **实现方式**：
+      - **vLLM 自动前缀缓存**：KV 按块存储，每块用“前缀所有 token + 本块 token”的哈希作键；新请求逐块查哈希表，命中则复用物理块（引用计数），驱逐采用 LRU；
+      - **SGLang RadixAttention**：用基数树（radix tree）组织所有缓存序列，节点存 KV 引用，新请求在树上做最长前缀匹配，LRU 驱逐叶子；调度时优先运行共享前缀的请求以提高命中；
+      - **API 层**（Anthropic/OpenAI prompt caching）：用户显式标注可缓存断点或自动匹配，命中部分按折扣计费，缓存有 TTL。
+    - **多模型适配**：
+      - KV 与模型强绑定：不同模型、不同量化精度、不同 LoRA 适配器的 KV 不能共用，缓存键要包含模型 ID、精度、LoRA ID；
+      - 多模态输入用图像内容哈希参与键；
+      - 网关层做**前缀亲和路由**：相同前缀的请求发到同一实例；跨实例共享则需要分布式 KV 存储（Mooncake、LMCache）；
+      - 不同架构的 KV 布局（MHA/GQA/MLA、滑窗层、线性注意力状态）需分别管理；混合模型的线性注意力层只能缓存特定位置的状态快照。
+    - **提高命中**：模板稳定、可变内容（时间、用户 ID）放在末尾。
+  keys:
+    - 复用相同前缀的 KV，只 prefill 后缀
+    - vLLM 块哈希与引用计数
+    - SGLang 基数树与缓存感知调度
+    - 缓存键包含模型、精度、LoRA
+    - 前缀亲和路由与分布式 KV；模板稳定
