@@ -79,31 +79,12 @@
 .st-geo__line { margin: 0 0 .3rem; font-size: 1.05rem; font-weight: 600; }
 .st-geo__hint { margin: 0; font-size: .8rem; color: var(--st-muted); line-height: 1.6; }
 
-/* Notes ----------------------------------------------------------------- */
-.st-note h2 { font-size: 1.05rem; margin: 0 0 .8rem; }
-.st-note__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: .8rem;
-}
-.st-note__grid article {
-  padding: .95rem 1.1rem;
-  border: 1px solid var(--st-line);
-  border-radius: 14px;
-  background: var(--st-soft);
-}
-.st-note__grid h3 { margin: 0 0 .4rem; font-size: .88rem; font-weight: 700; }
-.st-note__grid p { margin: 0; font-size: .85rem; line-height: 1.75; color: #4b5563; }
-.st-note__grid a { text-decoration: underline; text-underline-offset: 2px; }
-
 @media (max-width: 560px) {
   .st__hero h1 { font-size: 1.55rem; }
   .st-tile__num { font-size: 1.8rem; }
 }
 
 /* Visitor map (MapMyVisitors widget; rendered only when _data/stats.yml has a src) */
-.st-map { margin-bottom: 2rem; }
-.st-map h2 { font-size: 1.05rem; margin: 0 0 .8rem; }
 .st-map__frame {
   display: flex; justify-content: center; align-items: center;
   min-height: 160px;
@@ -116,4 +97,17 @@
 /* The widget sizes itself; keep it from overflowing the card on narrow screens. */
 .st-map__frame :is(img, iframe, canvas, svg) { max-width: 100%; height: auto; }
 .st-map__fallback { margin: 0; font-size: .85rem; color: var(--st-muted); }
-.st-map__hint { margin: .55rem 0 0; font-size: .8rem; color: var(--st-muted); line-height: 1.6; }
+
+/* Channels: each counting source gets its own labelled block, because the two
+   count different things and their totals never match. */
+.st-ch { margin-bottom: 1.8rem; }
+.st-ch__head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .7rem;
+  margin-bottom: .7rem;
+  padding-bottom: .5rem;
+  border-bottom: 1px solid var(--st-line);
+}
+.st-ch__head h2 { margin: 0; font-size: 1.05rem; }
+.st-ch__src { font-size: .78rem; color: var(--st-muted); }
+.st-ch__note { margin: .55rem 0 0; font-size: .8rem; color: var(--st-muted); line-height: 1.6; }
+.st-ch .st__grid { margin-bottom: 0; }

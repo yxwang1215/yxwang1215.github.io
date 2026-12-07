@@ -1,14 +1,51 @@
-/* /stats/ — show the busuanzi counters once they arrive, and tell the visitor
- * roughly where their own connection comes from.
+/* /stats/ — two independent channels.
  *
- * busuanzi.pure.mini.js fills #busuanzi_value_* over JSONP. It is a free public
- * service, so treat "never arrives" as a normal outcome rather than an error. */
+ *   busuanzi       site-wide visit counts, filled over JSONP by its own script
+ *   MapMyVisitors  the visitor map, which renders itself
+ *
+ * Plus a one-line "where are you connecting from", looked up at most once a day.
+ *
+ * Everything is cached in localStorage under a day key: a repeat visit paints the
+ * last known numbers immediately instead of three loading dots, the geolocation
+ * request is skipped until the next day, and a flaky counter shows the cached
+ * figure rather than a blank. A live count still replaces the cached one as soon
+ * as it arrives — busuanzi's script runs on every page load anyway, so that costs
+ * no extra request. */
 (function () {
   'use strict';
 
+  var CACHE_KEY = 'yx-stats-v1';
+  var KEYS = ['site_pv', 'site_uv', 'page_pv'];
   var COUNTER_TIMEOUT = 9000;   // ms before a counter is called unavailable
   var COUNTER_STOP = 60000;     // ms before we stop waiting for a late reply
   var GEO_TIMEOUT = 8000;
+
+  /* ---- Cache ----------------------------------------------------------- */
+
+  function today() {
+    var d = new Date();
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
+
+  function readCache() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      var data = raw ? JSON.parse(raw) : null;
+      return data && typeof data === 'object' ? data : null;
+    } catch (e) { return null; }
+  }
+
+  function writeCache(patch) {
+    try {
+      var data = readCache() || {};
+      Object.keys(patch).forEach(function (k) { data[k] = patch[k]; });
+      data.day = today();
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    } catch (e) { /* private mode, quota — the page works without the cache */ }
+  }
+
+  var cache = readCache() || {};
+  var cacheIsToday = cache.day === today();
 
   /* ---- Visit counters -------------------------------------------------- */
 
@@ -16,35 +53,59 @@
     return Array.prototype.slice.call(document.querySelectorAll('[data-st-num]'));
   }
 
+  function drop(tile, selector) {
+    var el = tile.querySelector(selector);
+    if (el) el.remove();
+  }
+
+  function group(n) {
+    return isFinite(n) && n >= 0 ? Number(n).toLocaleString('en-US') : null;
+  }
+
+  // Paint a number we already know, before the counter answers.
+  function paintCached(tile) {
+    var key = tile.getAttribute('data-st-num');
+    var counts = cache.counts || {};
+    var text = group(counts[key]);
+    if (text === null) return false;
+    drop(tile, '[data-st-dots]');
+    var span = document.createElement('span');
+    span.setAttribute('data-st-cached', '');
+    span.textContent = text;
+    tile.appendChild(span);
+    return true;
+  }
+
+  // A live value has arrived: show it, drop the placeholder, remember it.
   function settle(tile) {
     var key = tile.getAttribute('data-st-num');
     var value = document.getElementById('busuanzi_value_' + key);
     var raw = value && value.textContent ? value.textContent.trim() : '';
     if (!raw) return false;
 
-    // busuanzi hides its container until its own callback runs; show it and
-    // group the digits, which it does not do itself.
+    var n = Number(raw.replace(/[,\s]/g, ''));
+    var text = group(n);
+    if (text !== null) value.textContent = text;
+
     var container = document.getElementById('busuanzi_container_' + key);
     if (container) container.hidden = false;
-    var n = Number(raw.replace(/[,\s]/g, ''));
-    if (isFinite(n) && n >= 0) value.textContent = n.toLocaleString('en-US');
-
     drop(tile, '[data-st-dots]');
+    drop(tile, '[data-st-cached]');
     drop(tile, '[data-st-msg]');
     tile.classList.remove('is-missing');
-    return true;
-  }
 
-  function drop(tile, selector) {
-    var el = tile.querySelector(selector);
-    if (el) el.remove();
+    if (text !== null) {
+      var counts = cache.counts || (cache.counts = {});
+      counts[key] = n;
+    }
+    return true;
   }
 
   // Say the number is missing without removing busuanzi's own elements: its
   // callback writes into them, and a late reply must still be able to land.
   function giveUp(tile) {
     drop(tile, '[data-st-dots]');
-    if (tile.querySelector('[data-st-msg]')) return;
+    if (tile.querySelector('[data-st-cached]') || tile.querySelector('[data-st-msg]')) return;
     tile.classList.add('is-missing');
     var msg = document.createElement('span');
     msg.setAttribute('data-st-msg', '');
@@ -52,18 +113,36 @@
     tile.appendChild(msg);
   }
 
+  function markAsOf(stale) {
+    var note = document.querySelector('[data-st-asof]');
+    if (!note) return;
+    if (!stale) { note.hidden = true; return; }
+    note.hidden = false;
+    note.textContent = '计数服务这次没响应，显示的是上次取到的数字。';
+  }
+
   function watchCounters() {
-    var pending = tiles();
-    if (!pending.length) return;
+    var all = tiles();
+    if (!all.length) return;
+
+    var usedCache = false;
+    all.forEach(function (tile) { if (paintCached(tile)) usedCache = true; });
+
+    var pending = all.slice();
     var started = Date.now();
     var warned = false;
     var timer = setInterval(function () {
+      var before = pending.length;
       pending = pending.filter(function (tile) { return !settle(tile); });
+      if (pending.length !== before) writeCache({ counts: cache.counts || {} });
+
       var waited = Date.now() - started;
-      if (!pending.length || waited > COUNTER_STOP) { clearInterval(timer); return; }
+      if (!pending.length) { clearInterval(timer); markAsOf(false); return; }
+      if (waited > COUNTER_STOP) { clearInterval(timer); return; }
       if (!warned && waited > COUNTER_TIMEOUT) {
         warned = true;
         pending.forEach(giveUp);
+        markAsOf(usedCache);
       }
     }, 500);
   }
@@ -121,15 +200,20 @@
     fetchJSON(source.url)
       .then(function (data) {
         var place = source.read(data);
-        if (place && (place.country || place.city)) showPlace(place);
-        else locate(i + 1);
+        if (place && (place.country || place.city)) {
+          showPlace(place);
+          writeCache({ geo: place });
+        } else locate(i + 1);
       })
       .catch(function () { locate(i + 1); });
   }
 
   function start() {
     watchCounters();
-    locate(0);
+
+    // One lookup a day: show the cached answer and make no request at all.
+    if (cacheIsToday && cache.geo && (cache.geo.country || cache.geo.city)) showPlace(cache.geo);
+    else locate(0);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);

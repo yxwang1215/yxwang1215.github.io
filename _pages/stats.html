@@ -6,9 +6,9 @@ author_profile: false
 wide: true
 page_class: "stats-page"
 extra_css:
-  - /assets/css/stats.css?v=20261207-st-v2
+  - /assets/css/stats.css?v=20261207-st-v3
 extra_js:
-  - /assets/js/stats.js?v=20261207-st-v1
+  - /assets/js/stats.js?v=20261207-st-v3
 ---
 
 <div class="st" lang="zh-CN">
@@ -16,73 +16,68 @@ extra_js:
   <header class="st__hero">
     <p class="st__eyebrow">Site stats</p>
     <h1>站点统计</h1>
-    <p class="st__lede">这个站点被访问了多少次，以及你是从哪里连上来的。计数从 2026 年 12 月 7 日开始。</p>
+    <p class="st__lede">两个渠道各自独立计数，数字不会一致。计数从 2026 年 12 月 7 日开始。</p>
   </header>
 
-  <section class="st__grid" aria-label="访问量">
-    <div class="st-tile st-tile--pv">
-      <span class="st-tile__label">总访问量</span>
-      <strong class="st-tile__num" data-st-num="site_pv">
-        <span id="busuanzi_container_site_pv" hidden><span id="busuanzi_value_site_pv"></span></span>
-        <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
-      </strong>
-      <span class="st-tile__unit">次浏览</span>
+  <section class="st-ch" aria-labelledby="st-ch-counts">
+    <div class="st-ch__head">
+      <h2 id="st-ch-counts">访问量</h2>
+      <span class="st-ch__src">不蒜子 · 全站每页都计</span>
     </div>
 
-    <div class="st-tile st-tile--uv">
-      <span class="st-tile__label">总访客数</span>
-      <strong class="st-tile__num" data-st-num="site_uv">
-        <span id="busuanzi_container_site_uv" hidden><span id="busuanzi_value_site_uv"></span></span>
-        <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
-      </strong>
-      <span class="st-tile__unit">位访客</span>
+    <div class="st__grid">
+      <div class="st-tile st-tile--pv">
+        <span class="st-tile__label">总访问量</span>
+        <strong class="st-tile__num" data-st-num="site_pv">
+          <span id="busuanzi_container_site_pv" hidden><span id="busuanzi_value_site_pv"></span></span>
+          <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
+        </strong>
+        <span class="st-tile__unit">次浏览</span>
+      </div>
+
+      <div class="st-tile st-tile--uv">
+        <span class="st-tile__label">总访客数</span>
+        <strong class="st-tile__num" data-st-num="site_uv">
+          <span id="busuanzi_container_site_uv" hidden><span id="busuanzi_value_site_uv"></span></span>
+          <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
+        </strong>
+        <span class="st-tile__unit">位访客</span>
+      </div>
+
+      <div class="st-tile st-tile--page">
+        <span class="st-tile__label">本页访问</span>
+        <strong class="st-tile__num" data-st-num="page_pv">
+          <span id="busuanzi_container_page_pv" hidden><span id="busuanzi_value_page_pv"></span></span>
+          <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
+        </strong>
+        <span class="st-tile__unit">次浏览</span>
+      </div>
     </div>
 
-    <div class="st-tile st-tile--page">
-      <span class="st-tile__label">本页访问</span>
-      <strong class="st-tile__num" data-st-num="page_pv">
-        <span id="busuanzi_container_page_pv" hidden><span id="busuanzi_value_page_pv"></span></span>
-        <span class="st-tile__dots" data-st-dots aria-hidden="true"><i></i><i></i><i></i></span>
-      </strong>
-      <span class="st-tile__unit">次浏览</span>
-    </div>
+    <p class="st-ch__note" data-st-asof hidden></p>
   </section>
+
+  {%- assign vmap = site.data.stats.visitor_map -%}
+  {%- if vmap and vmap.src != blank -%}
+  <section class="st-ch" aria-labelledby="st-ch-map">
+    <div class="st-ch__head">
+      <h2 id="st-ch-map">访客分布</h2>
+      <span class="st-ch__src">MapMyVisitors · 只记这一页</span>
+    </div>
+
+    <div class="st-map__frame">
+      <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src | escape }}"></script>
+      <noscript><p class="st-map__fallback">地图需要 JavaScript 才能显示。</p></noscript>
+    </div>
+    <p class="st-ch__note">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}每个点是一次访问的大致位置。这个渠道只在本页加载，所以它的总数远小于上面的全站访问量。{% endif %}</p>
+  </section>
+  {%- endif -%}
 
   <section class="st-geo" aria-label="你的位置">
     <div class="st-geo__flag" data-st-flag aria-hidden="true">🌍</div>
     <div class="st-geo__body">
       <p class="st-geo__line" data-st-geo>正在看看你从哪里来…</p>
-      <p class="st-geo__hint">按 IP 粗略定位，通常只能精确到城市，而且经常认错。这一行只显示给你自己看，没有记录下来。</p>
-    </div>
-  </section>
-
-  {%- assign vmap = site.data.stats.visitor_map -%}
-  {%- if vmap and vmap.src != blank -%}
-  <section class="st-map" aria-label="访客分布地图">
-    <h2>访客分布</h2>
-    <div class="st-map__frame">
-      <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src | escape }}"></script>
-      <noscript><p class="st-map__fallback">地图需要 JavaScript 才能显示。</p></noscript>
-    </div>
-    <p class="st-map__hint">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}地图由 MapMyVisitors 绘制，每个点是一次访问的大致位置，从接入当天开始累计。{% endif %}</p>
-  </section>
-  {%- endif -%}
-
-  <section class="st-note">
-    <h2>关于这些数字</h2>
-    <div class="st-note__grid">
-      <article>
-        <h3>谁在数</h3>
-        <p>访问量由 <a href="https://busuanzi.ibruce.info/" rel="noopener nofollow" target="_blank">不蒜子</a> 统计：一段公共的计数脚本，按域名和路径累加，不需要注册、不写 cookie，也看不到单个访客是谁。它是免费服务，偶尔会抽风，数字短暂变空是正常的。</p>
-      </article>
-      <article>
-        <h3>怎么算一次</h3>
-        <p><strong>浏览</strong>是打开页面的次数，刷新一次就加一次；<strong>访客</strong>按浏览器去重，同一个人换设备或清掉本地记录会被当成新访客。所以访客数只是个量级，不必当真。</p>
-      </article>
-      <article>
-        <h3>位置从哪来</h3>
-        <p>页面向 <a href="https://ipwho.is/" rel="noopener nofollow" target="_blank">ipwho.is</a> 查一次你这次连接的大致归属地，只在你自己的浏览器里显示。这类查询会让对方看到访客 IP——所有 IP 定位服务都如此。</p>
-      </article>
+      <p class="st-geo__hint">按 IP 粗略定位，每天最多查一次，结果只显示给你自己看。</p>
     </div>
   </section>
 
