@@ -72,53 +72,66 @@ function boot(storage = {}) {
   return { $: (s) => doc.querySelector(s), doc, storage, data: JSON.parse(data) };
 }
 
-test('page boots, draws today\'s new cards and records a graded answer', { skip }, () => {
-  const { $, storage, data } = boot();
+const key = (page, k) => page.doc.handlers.keydown.forEach((fn) => fn({ key: k, target: {}, preventDefault() {} }));
+
+test('page boots and shows a question with three ratings, no answer box', { skip }, () => {
+  const page = boot();
+  const { $, data } = page;
   const total = data.dirs.reduce((n, d) => n + d.cards.length, 0);
   assert.ok(total >= 150, `cards: ${total}`);
   assert.match($('[data-rv-scope]').textContent, new RegExp(`范围内 ${total} 张`));
   assert.equal($('[data-rv-stat="new"]').textContent, 15);
-  assert.ok($('[data-rv-list]').innerHTML.split('<li').length - 1 === total, 'card bank lists every card');
+  assert.equal($('[data-rv-list]').innerHTML.split('<li').length - 1, total, 'card bank lists every card');
   assert.match($('[data-rv-group="co"]').innerHTML, /智谱/);
   assert.match($('[data-rv-group="co"]').innerHTML, /MiniMax/);
 
   $('[data-rv-start]').fire('click');
   assert.equal($('[data-rv-study]').hidden, false);
-  const q = $('[data-rv-q]').innerHTML;
-  assert.ok(q.length > 3, 'question shown');
+  assert.ok($('[data-rv-q]').innerHTML.length > 3, 'question shown');
   assert.match($('[data-rv-meta]').innerHTML, /新卡/);
+  assert.equal($('[data-rv-review]').hidden, true, 'answer hidden until rated or revealed');
+  assert.equal($('[data-rv-next]').hidden, true);
 
-  $('[data-rv-input]').value = '我的回答';
-  $('[data-rv-submit]').fire('click');
+  key(page, ' ');                                   // space = 先看答案
   assert.equal($('[data-rv-review]').hidden, false);
-  assert.match($('[data-rv-mine]').innerHTML, /我的回答/);
   assert.ok($('[data-rv-ref]').innerHTML.length > 20, 'reference answer shown');
-  assert.match($('[data-rv-keys]').innerHTML, /type="checkbox"/);
+  assert.match($('[data-rv-keys]').innerHTML, /<li>/);
   assert.match($('[data-rv-learn]').innerHTML, /手册/);
   assert.match($('[data-rv-source]').innerHTML, /出处/);
-
 });
 
-test('grading schedules the card and keeps progress across reloads', { skip }, () => {
+test('rating schedules in days, can be changed, and persists across reloads', { skip }, () => {
   const storage = {};
   let page = boot(storage);
   page.$('[data-rv-start]').fire('click');
   const firstQ = page.$('[data-rv-q]').innerHTML;
-  page.$('[data-rv-giveup]').fire('click');
-  page.doc.handlers.keydown.forEach((fn) => fn({ key: '1', target: {}, preventDefault() {} })); // 忘了
-  const st = JSON.parse(storage['yx-iv-cards-v1']);
-  const ids = Object.keys(st);
-  assert.equal(ids.length, 1);
-  assert.equal(st[ids[0]].s, 'learn');
-  assert.ok(st[ids[0]].due - Date.now() <= 10 * 60e3 + 1000);
-  assert.notEqual(page.$('[data-rv-q]').innerHTML, firstQ, 'moved on to the next card');
+
+  key(page, '1');                                   // 不会
+  let st = JSON.parse(storage['yx-iv-cards-v1']);
+  const id = Object.keys(st)[0];
+  assert.equal(Object.keys(st).length, 1);
+  assert.equal(st[id].ivl, 1);
+  const RC = require('../assets/js/review-core.js');
+  assert.notEqual(RC.dayKey(st[id].due), RC.dayKey(Date.now()), 'not due again within the same study day');
+  assert.equal(new Date(st[id].due).getHours(), 4, 'due from 04:00 of the next study day');
+  assert.match(page.$('[data-rv-tip]').innerHTML, /不会/);
+  assert.equal(page.$('[data-rv-review]').hidden, false, 'answer shown after rating');
+  assert.equal(page.$('[data-rv-next]').hidden, false);
+  assert.equal(page.$('[data-rv-q]').innerHTML, firstQ, 'stays on the card until 下一张');
+
+  key(page, '3');                                   // changed my mind: 已掌握
+  st = JSON.parse(storage['yx-iv-cards-v1']);
+  assert.equal(st[id].ivl, 4);
+  assert.equal(st[id].n, 1, 're-rating replaces the rating, not a second review');
   const log = JSON.parse(storage['yx-iv-cards-log-v1']);
-  assert.equal(Object.values(log)[0].n, 1);
+  assert.deepEqual(Object.values(log)[0], { r: 1, n: 1 });
+
+  key(page, ' ');                                   // space = 下一张
+  assert.notEqual(page.$('[data-rv-q]').innerHTML, firstQ, 'moved on to the next card');
 
   page = boot(storage);
   assert.equal(page.$('[data-rv-stat="seen"]').textContent, 1);
   assert.equal(page.$('[data-rv-stat="new"]').textContent, 14);
-  assert.match(page.$('[data-rv-dirs]').innerHTML, /1 \/ \d+/);
-  assert.ok(ids[0].includes('/'), 'ids are dir/card');
+  assert.equal(page.$('[data-rv-stat="due"]').textContent, 0);
   for (const k of Object.keys(storage)) assert.match(k, /^yx-(iv|oj)-/, 'keys covered by the handbook backup');
 });

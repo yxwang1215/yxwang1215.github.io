@@ -211,14 +211,21 @@
 
   /* ---------------- Quiz with spaced repetition ---------------- */
   // Each question keeps {ivl: days, due: ms, n: reviews}. "忘了" → 10 min, "模糊" → 1 day,
-  // "记得" → 1, 3, 7, 16, 35, … days. Reaching a 7-day interval also marks it mastered.
+  // Same three grades as /interview/review/: 不会 1 day; 模糊 2 days, then ×1.4; 已掌握 4 days,
+  // then ×2.5 (4 → 10 → 25 → 63 … days). Reaching a 7-day interval also marks it mastered.
 
   var REVIEW = 'yx-iv-review-v1';
   var review = {};
   try { review = JSON.parse(localStorage.getItem(REVIEW) || '{}') || {}; } catch (e) { review = {}; }
   function saveReview() { try { localStorage.setItem(REVIEW, JSON.stringify(review)); } catch (e) { /* ignore */ } }
   var DAY = 864e5;
-  function nextGood(r) { var i = r ? r.ivl : 0; return i < 1 ? 1 : i < 3 ? 3 : Math.round(i * 2.2); }
+  function nextIvl(r, kind) {
+    var i = r && r.ivl ? r.ivl : 0;
+    if (kind === 'again') return 1;
+    var hard = i ? Math.max(i + 1, Math.round(i * 1.4)) : 2;
+    if (kind === 'hard') return hard;
+    return i ? Math.max(hard + 1, Math.min(365, Math.round(i * 2.5))) : 4;
+  }
   function dueCount() {
     var now = Date.now();
     return questions.filter(function (q) { var r = review[q.getAttribute('data-iv-q')]; return r && r.due <= now; }).length;
@@ -262,8 +269,10 @@
     modal.querySelector('[data-iv-quiz-hint]').hidden = false;
     modal.querySelector('[data-iv-quiz-grades]').hidden = true;
     modal.querySelector('[data-iv-quiz-reveal]').hidden = false;
-    var g = nextGood(r);
-    modal.querySelector('[data-iv-grade-good]').textContent = g + ' 天后';
+    ['again', 'hard', 'good'].forEach(function (k) {
+      var el = modal.querySelector('[data-iv-grade-ivl="' + k + '"]');
+      if (el) el.textContent = nextIvl(r, k) + ' 天后';
+    });
     modal.hidden = false;
     document.documentElement.classList.add('yx-overlay-open');
     modal.querySelector('[data-iv-quiz-reveal]').focus();
@@ -271,9 +280,10 @@
   function grade(kind) {
     var id = cur.getAttribute('data-iv-q');
     var r = review[id] || { ivl: 0, n: 0 };
-    if (kind === 'again') { r.ivl = 0; r.due = Date.now() + 10 * 6e4; delete done[id]; }
-    else if (kind === 'hard') { r.ivl = 1; r.due = Date.now() + DAY; }
-    else { r.ivl = nextGood(review[id]); r.due = Date.now() + r.ivl * DAY; if (r.ivl >= 7) done[id] = 1; }
+    r.ivl = nextIvl(review[id], kind);
+    r.due = Date.now() + r.ivl * DAY;
+    if (kind === 'again') delete done[id];
+    else if (kind === 'good' && r.ivl >= 7) done[id] = 1;
     r.n = (r.n || 0) + 1;
     review[id] = r;
     saveReview(); save(); refreshProgress(); refreshDue();

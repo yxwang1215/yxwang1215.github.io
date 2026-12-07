@@ -325,3 +325,19 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .iv-papers a:hover { color: var(--iv-accent); }
 .iv-papers__org { margin-left: .45rem; font-size: .72rem; color: var(--iv-muted); }
 .iv-papers p { margin: .2rem 0 0; font-size: .84rem; line-height: 1.6; color: #4a4e59; }
+
+/* Hero actions: each button has its own colour (2026-12-07). */
+.page__content .iv-hero__actions .iv-btn {
+  border: 1px solid transparent; border-radius: 12px; padding: .55rem 1rem; font-size: .88rem; font-weight: 600;
+  transition: transform .12s, box-shadow .15s, filter .15s;
+}
+.page__content .iv-hero__actions .iv-btn:hover { transform: translateY(-1px); filter: saturate(1.15); box-shadow: 0 6px 16px rgba(29, 32, 48, .12); }
+.page__content .iv-hero__actions .iv-btn--oj,
+.page__content .iv-hero__actions .iv-btn--oj:visited { background: linear-gradient(135deg, #2f6fdb, #4c8df0); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn--cards,
+.page__content .iv-hero__actions .iv-btn--cards:visited { background: linear-gradient(135deg, #6657c8, #9a7cf0); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn--learn,
+.page__content .iv-hero__actions .iv-btn--learn:visited { background: linear-gradient(135deg, #0f9488, #2bb3a3); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn--pdf { background: #fff4e0; border-color: #f3d49a; color: #a35a00 !important; }
+.page__content .iv-hero__actions .iv-btn--export { background: #e7f5ee; border-color: #b9e0cc; color: #1f7a50 !important; }
+.page__content .iv-hero__actions .iv-btn--import { background: #fdecf1; border-color: #f4c2cf; color: #b8325a !important; }

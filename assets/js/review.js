@@ -15,10 +15,10 @@
   }
 
   /* ---------------- Storage ---------------- */
-  var K_STATE = 'yx-iv-cards-v1', K_ANS = 'yx-iv-cards-ans-v1', K_SET = 'yx-iv-cards-set-v1', K_LOG = 'yx-iv-cards-log-v1';
+  var K_STATE = 'yx-iv-cards-v1', K_SET = 'yx-iv-cards-set-v1', K_LOG = 'yx-iv-cards-log-v1';
   function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : d; } catch (e) { return d; } }
   function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } }
-  var state = load(K_STATE, {}), answers = load(K_ANS, {}), log = load(K_LOG, {});
+  var state = load(K_STATE, {}), log = load(K_LOG, {});
   var settings = load(K_SET, {});
   settings.dir = settings.dir || ['all']; settings.co = settings.co || ['all'];
   settings.level = settings.level || 'all';
@@ -147,7 +147,9 @@
   /* ---------------- Session ---------------- */
   var studyEl = $('[data-rv-study]'), doneEl = $('[data-rv-done]'), setupEl = $('.rv-setup');
   var session = null; // {queue: [gid], kind: {gid: label}, total, done}
-  var cur = null, phase = 'write', wrote = false;
+  // phase: 'ask' (question only) or 'review' (answer shown). `before` is the card's state
+  // before this visit, so changing the grade re-schedules from the same starting point.
+  var cur = null, phase = 'ask', graded = null, before = null;
 
   function interleave(due, fresh) {
     var out = [], j = 0;
@@ -170,7 +172,7 @@
       queue.forEach(function (g) { kind[g] = '提前复习'; });
     } else {
       var due = RC.dueQueue(pool.map(function (c) { return c.gid; }), state, now);
-      due.forEach(function (g) { kind[g] = state[g].s === 'learn' ? '重学' : '到期复习'; });
+      due.forEach(function (g) { kind[g] = '到期复习'; });
       var fresh = pool.filter(function (c) { return !state[c.gid]; });
       if (settings.order === 'random') fresh = RC.shuffle(fresh, today() + '|' + settings.dir.join(',') + settings.co.join(','));
       fresh = fresh.slice(0, opts.extraNew != null ? opts.extraNew : newLeftToday()).map(function (c) { return c.gid; });
@@ -188,11 +190,12 @@
   function next() {
     if (!session.queue.length) { finish(); return; }
     cur = byId[session.queue[0]];
-    phase = 'write'; wrote = false;
+    phase = 'ask'; graded = null; before = state[cur.gid] || null;
     var c = cur.raw, s = state[cur.gid];
     $('[data-rv-bar]').style.width = (100 * session.done / Math.max(1, session.total)).toFixed(1) + '%';
+    var kind = session.kind[cur.gid] || '新卡';
     var meta = [
-      '<span class="rv-badge rv-badge--' + esc(session.kind[cur.gid] || '新卡') + '">' + esc(session.kind[cur.gid] || '新卡') + '</span>',
+      '<span class="rv-badge rv-badge--' + esc(kind) + '">' + esc(kind) + '</span>',
       esc(dirTitle[cur.dir]) + ' · ' + esc(cur.topicTitle),
       '<span class="rv-lv rv-lv--' + esc(c.level) + '">' + esc(c.level) + '</span>',
       cur.cos.length ? '<span class="rv-co">' + cur.cos.map(esc).join(' / ') + '</span>' : '',
@@ -205,50 +208,69 @@
     orig.hidden = !c.orig; orig.innerHTML = c.orig ? '原题 / 备注：' + fmt(c.orig) : '';
     var hint = $('[data-rv-hint]'); hint.hidden = true; hint.innerHTML = c.hint ? '提示：' + fmt(c.hint) : '';
     $('[data-rv-hintbtn]').hidden = !c.hint;
-    $('[data-rv-write]').hidden = false;
+    $('[data-rv-show]').hidden = false;
+    $('[data-rv-skip]').hidden = session.queue.length < 2;
+    $('[data-rv-next]').hidden = true;
     $('[data-rv-review]').hidden = true;
-    var input = $('[data-rv-input]'); input.value = ''; input.focus({ preventScroll: true });
+    $('[data-rv-tip]').textContent = '先在心里回答（最好说出来），再按把握选一个；选完会显示参考答案。';
+    labelGrades();
   }
 
-  function reveal(gaveUp) {
-    if (!cur || phase !== 'write') return;
-    var c = cur.raw, text = $('[data-rv-input]').value.trim();
-    wrote = !gaveUp && text.length > 0;
+  // Button labels: when the card would come back for each grade.
+  function labelGrades() {
+    var now = Date.now();
+    $$('[data-rv-grade]').forEach(function (b) {
+      var g = +b.getAttribute('data-rv-grade');
+      b.classList.toggle('is-picked', graded === g);
+      var lbl = b.querySelector('[data-rv-ivl]');
+      if (lbl) lbl.textContent = RC.fmtDays(RC.schedule(before, g, now, cur.gid).ivl) + '后复习';
+    });
+  }
+
+  function reveal() {
+    if (!cur || phase === 'review') return;
+    var c = cur.raw;
     phase = 'review';
-    $('[data-rv-write]').hidden = true;
-    $('[data-rv-review]').hidden = false;
-    $('[data-rv-mine]').innerHTML = wrote ? esc(text).replace(/\n/g, '<br>') : '<span class="rv-muted">（没有作答）</span>';
-    var prev = answers[cur.gid];
-    $('[data-rv-prev]').hidden = !prev;
-    $('[data-rv-prevtext]').innerHTML = prev ? esc(prev).replace(/\n/g, '<br>') : '';
-    if (wrote) { answers[cur.gid] = text.slice(0, 3000); store(K_ANS, answers); }
     var tpl = document.getElementById('rv-a-' + cur.dir + '--' + c.id);
     $('[data-rv-ref]').innerHTML = tpl ? tpl.innerHTML : fmt(c.a);
-    $('[data-rv-keys]').innerHTML = (c.keys || []).map(function (k, i) {
-      return '<li><label><input type="checkbox" data-rv-key="' + i + '"> <span>' + fmt(k) + '</span></label></li>';
-    }).join('');
-    var now = Date.now(), pv = RC.preview(state[cur.gid], now, cur.gid);
-    $$('[data-rv-ivl]').forEach(function (el) { el.textContent = RC.fmtIvl(pv[+el.getAttribute('data-rv-ivl')]) + '后'; });
-    updateSuggest();
+    $('[data-rv-keys]').innerHTML = (c.keys || []).map(function (k) { return '<li>' + fmt(k) + '</li>'; }).join('');
+    $('[data-rv-show]').hidden = true;
+    $('[data-rv-review]').hidden = false;
+    if (graded === null) $('[data-rv-tip]').textContent = '对照答案，按实际掌握程度选一个：';
     renderLearn();
     renderSource();
     renderCurve();
-    $('[data-rv-review]').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  function hits() { return $$('[data-rv-key]').filter(function (x) { return x.checked; }).length; }
-  function updateSuggest() {
-    var total = (cur.raw.keys || []).length, h = hits();
-    var g = RC.suggest(h, total, wrote);
-    $('[data-rv-keyscore]').textContent = h + ' / ' + total;
-    $$('[data-rv-grade]').forEach(function (b) { b.classList.toggle('is-suggest', +b.getAttribute('data-rv-grade') === g); });
-    $('[data-rv-suggest]').textContent = !wrote && !h
-      ? '没有作答，建议选“忘了”：10 分钟后再考一次。'
-      : '答到 ' + h + ' / ' + total + ' 个要点，建议选“' + RC.GRADES[g] + '”。按自己的感觉改也可以。';
-    var weak = g <= 1;
-    $('[data-rv-learn]').classList.toggle('is-weak', weak);
+  function grade(g) {
+    if (!cur) return;
+    var now = Date.now(), first = graded === null;
+    if (first) {
+      var day = logDay(RC.dayKey(now)); day.r++; if (!before) day.n++;
+      session.done++;
+    }
+    graded = g;
+    var next_ = RC.schedule(before, g, now, cur.gid);
+    state[cur.gid] = next_;
+    store(K_STATE, state); store(K_LOG, log);
+    reveal();
+    renderCurve();
+    var when = new Date(next_.due);
+    $('[data-rv-tip]').innerHTML = '已记为<b class="rv-tip--' + g + '">“' + RC.GRADES[g] + '”</b>，' + RC.fmtDays(next_.ivl) +
+      '后（' + (when.getMonth() + 1) + ' 月 ' + when.getDate() + ' 日）再复习。选错了可以直接点其他按钮改。';
+    $('[data-rv-learn]').classList.toggle('is-weak', g === 0);
+    $('[data-rv-skip]').hidden = true;
+    $('[data-rv-next]').hidden = false;
+    labelGrades();
+    refreshStats(); renderDash();
   }
-  $('[data-rv-keys]').addEventListener('change', updateSuggest);
+
+  function advance() {
+    if (!cur || graded === null) return;
+    session.queue.shift();
+    next();
+    studyEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   function renderLearn() {
     var c = cur.raw, links = [];
@@ -272,8 +294,8 @@
   // Forgetting curve of the current card: R(t) = 0.9^(t / I) since the last review.
   function renderCurve() {
     var fig = $('[data-rv-curve]'), s = state[cur.gid];
-    if (!s || s.s !== 'review') {
-      fig.innerHTML = '<figcaption>' + (s ? '这张卡还在 10 分钟级的短期重学阶段，答对后进入按天计的复习。' : '新卡：答对后 1 天再考，之后按遗忘曲线逐步拉长间隔。') + '</figcaption>';
+    if (!s || !s.ivl) {
+      fig.innerHTML = '<figcaption>新卡：选完之后按遗忘曲线安排第一次复习（不会 1 天、模糊 2 天、已掌握 4 天）。</figcaption>';
       return;
     }
     var W = 520, H = 150, P = 30, span = Math.max(s.ivl * 2, 2), now = Date.now();
@@ -295,27 +317,7 @@
       '<text x="' + (P - 4) + '" y="' + (P + 4) + '" class="lb" text-anchor="end">100%</text>' +
       '<text x="' + (P - 4) + '" y="' + (H - P) + '" class="lb" text-anchor="end">40%</text>' +
       '</svg>';
-    fig.innerHTML = svg + '<figcaption>这张卡的遗忘曲线：上次复习后过了 ' + elapsed.toFixed(1) + ' 天，预测保持率约 ' + Math.round(rNow * 100) + '%（红点）。易度 ' + s.ef + '，已复习 ' + s.n + ' 次，遗忘 ' + (s.lapses || 0) + ' 次。</figcaption>';
-  }
-
-  function grade(g) {
-    if (!cur || phase !== 'review') return;
-    var now = Date.now(), prev = state[cur.gid];
-    var next_ = RC.schedule(prev, g, now, cur.gid);
-    state[cur.gid] = next_;
-    var day = logDay(RC.dayKey(now)); day.r++; if (!prev) day.n++;
-    store(K_STATE, state); store(K_LOG, log);
-    session.queue.shift();
-    if (next_.s === 'learn') {
-      // Short relearning step: bring it back later in this session.
-      var pos = Math.min(session.queue.length, g === 0 ? 4 : 8);
-      session.queue.splice(pos, 0, cur.gid);
-      session.kind[cur.gid] = '重学';
-      session.total++;
-    }
-    session.done++;
-    refreshStats(); renderDash();
-    next();
+    fig.innerHTML = svg + '<figcaption>这张卡的遗忘曲线：上次复习后过了 ' + elapsed.toFixed(1) + ' 天，预测保持率约 ' + Math.round(rNow * 100) + '%（红点），第 ' + s.ivl + ' 天降到 90% 时再复习。易度 ' + s.ef + '，已复习 ' + s.n + ' 次，遗忘 ' + (s.lapses || 0) + ' 次。</figcaption>';
   }
 
   function finish() {
@@ -332,23 +334,31 @@
 
   /* ---------------- Events ---------------- */
   $('[data-rv-start]').addEventListener('click', function () { startSession(); });
-  $('[data-rv-submit]').addEventListener('click', function () { reveal(false); });
-  $('[data-rv-giveup]').addEventListener('click', function () { reveal(true); });
+  $('[data-rv-show]').addEventListener('click', reveal);
+  $('[data-rv-next]').addEventListener('click', advance);
   $('[data-rv-hintbtn]').addEventListener('click', function () { $('[data-rv-hint]').hidden = false; });
   $('[data-rv-skip]').addEventListener('click', function () {
-    if (!session || session.queue.length < 2) return;
+    if (!session || session.queue.length < 2 || graded !== null) return;
     session.queue.push(session.queue.shift()); next();
   });
-  $$('[data-rv-grade]').forEach(function (b) { b.addEventListener('click', function () { grade(+b.getAttribute('data-rv-grade')); }); });
+  studyEl.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-rv-grade]');
+    if (b) grade(+b.getAttribute('data-rv-grade'));
+  });
   $('[data-rv-meta]').addEventListener('click', function (e) { if (e.target.closest('[data-rv-quit]')) finish(); });
   $('[data-rv-more]').addEventListener('click', function () { startSession({ extraNew: 10 }); });
   $('[data-rv-ahead]').addEventListener('click', function () { startSession({ ahead: 10 }); });
   $('[data-rv-back]').addEventListener('click', function () { doneEl.hidden = true; setupEl.hidden = false; setupEl.scrollIntoView({ behavior: 'smooth' }); });
   document.addEventListener('keydown', function (e) {
-    if (!cur || studyEl.hidden) return;
-    var typing = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT' && e.target.type !== 'checkbox');
-    if (phase === 'write' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); reveal(false); return; }
-    if (phase === 'review' && !typing && /^[1-4]$/.test(e.key)) { e.preventDefault(); grade(+e.key - 1); }
+    if (!cur || studyEl.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target || {};
+    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return;
+    if (/^[1-3]$/.test(e.key)) { e.preventDefault(); grade(+e.key - 1); return; }
+    if (e.key === ' ' || e.key === 'Enter') {
+      if (t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'SUMMARY') return;
+      e.preventDefault();
+      if (graded !== null) advance(); else reveal();
+    }
   });
 
   /* ---------------- Dashboard ---------------- */

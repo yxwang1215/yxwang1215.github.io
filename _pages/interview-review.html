@@ -1,16 +1,16 @@
 ---
 permalink: /interview/review/
 title: "大模型面试 · 记忆卡片"
-excerpt: "按艾宾浩斯遗忘曲线安排复习的大模型面试题卡：先默写答案，再对照要点自评，系统据此决定下次什么时候再考你。"
+excerpt: "按艾宾浩斯遗忘曲线安排复习的大模型面试题卡：看题回想，选不会 / 模糊 / 已掌握，再看答案核对，系统据此决定下次什么时候再出现。"
 description: "Spaced-repetition flashcards for LLM interviews, built from public interview reports of ByteDance, Zhipu, MiniMax, Moonshot, DeepSeek, Alibaba, Tencent and others."
 author_profile: false
 wide: true
 page_class: "review-page"
 extra_css:
-  - /assets/css/review.css?v=20261207-rv2
+  - /assets/css/review.css?v=20261207-rv3
 extra_js:
-  - /assets/js/review-core.js?v=20261207-rv2
-  - /assets/js/review.js?v=20261207-rv2
+  - /assets/js/review-core.js?v=20261207-rv3
+  - /assets/js/review.js?v=20261207-rv3
 ---
 {%- assign meta = site.data.interview.meta -%}
 {%- assign cards = site.data.interview.cards -%}
@@ -20,20 +20,20 @@ extra_js:
 <header class="rv-hero">
   <div class="rv-hero__text">
     <p class="rv-hero__eyebrow">LLM 面试复习 · 记忆卡片</p>
-    <h1>像考试一样复习，<br>按遗忘曲线再考你</h1>
-    <p class="rv-hero__lead">{{ total }} 张卡片，题目来自字节、智谱、MiniMax、月之暗面、DeepSeek、阿里、腾讯、美团等公司的公开面经。每天抽到哪张考哪张：先默写，再对照要点自评，系统据此决定下次什么时候再考。</p>
+    <h1>每天刷几张，<br>按遗忘曲线再出现</h1>
+    <p class="rv-hero__lead">{{ total }} 张卡片，题目来自字节、智谱、MiniMax、月之暗面、DeepSeek、阿里、腾讯、美团等公司的公开面经。每天抽到哪张复习哪张：看题在心里回答，按把握选“不会 / 模糊 / 已掌握”，再看答案核对，系统按遗忘曲线决定下次什么时候再出现。</p>
     <ol class="rv-flow" aria-label="复习流程">
-      <li><b>1</b>看题默写</li>
-      <li><b>2</b>对照参考答案</li>
-      <li><b>3</b>勾选答到的要点</li>
-      <li><b>4</b>自评，安排下次</li>
+      <li><b>1</b>看题，心里回答</li>
+      <li><b>2</b>选不会 / 模糊 / 已掌握</li>
+      <li><b>3</b>看答案核对</li>
+      <li><b>4</b>按记忆曲线安排下次</li>
     </ol>
   </div>
   <div class="rv-stats" aria-live="polite">
     <div class="rv-stat rv-stat--due"><b data-rv-stat="due">0</b><span>今天到期</span></div>
     <div class="rv-stat rv-stat--new"><b data-rv-stat="new">0</b><span>今天可学新卡</span></div>
     <div class="rv-stat"><b data-rv-stat="seen">0</b><span>已学过</span></div>
-    <div class="rv-stat"><b data-rv-stat="mature">0</b><span>已牢固</span></div>
+    <div class="rv-stat"><b data-rv-stat="mature">0</b><span>已牢固（≥21 天）</span></div>
     <div class="rv-stat rv-stat--streak"><b data-rv-stat="streak">0</b><span>连续打卡（天）</span></div>
   </div>
 </header>
@@ -82,44 +82,30 @@ extra_js:
   <p class="rv-orig" data-rv-orig hidden></p>
   <div class="rv-hint" data-rv-hint hidden></div>
 
-  <div class="rv-answer-box" data-rv-write>
-    <textarea data-rv-input rows="7" placeholder="先别看答案，像面试一样把你的回答写下来（要点式也可以）。写完按 Ctrl/⌘ + Enter 提交。" aria-label="你的答案"></textarea>
-    <div class="rv-actions">
-      <button type="button" class="rv-btn rv-btn--primary" data-rv-submit>提交答案 <kbd>Ctrl/⌘ + Enter</kbd></button>
-      <button type="button" class="rv-btn" data-rv-hintbtn hidden>给个提示</button>
-      <button type="button" class="rv-btn rv-btn--ghost" data-rv-giveup>不会，直接看答案</button>
-      <button type="button" class="rv-btn rv-btn--ghost" data-rv-skip title="这张先跳过，放到本轮最后">跳过</button>
+  <section class="rv-grade">
+    <p class="rv-grade__hint" data-rv-tip></p>
+    <div class="rv-grade__btns">
+      <button type="button" class="rv-gbtn rv-gbtn--0" data-rv-grade="0"><b>不会</b><small data-rv-ivl="0"></small><kbd>1</kbd></button>
+      <button type="button" class="rv-gbtn rv-gbtn--1" data-rv-grade="1"><b>模糊</b><small data-rv-ivl="1"></small><kbd>2</kbd></button>
+      <button type="button" class="rv-gbtn rv-gbtn--2" data-rv-grade="2"><b>已掌握</b><small data-rv-ivl="2"></small><kbd>3</kbd></button>
     </div>
-  </div>
+    <div class="rv-tools">
+      <button type="button" class="rv-btn rv-btn--soft" data-rv-show>👀 先看答案 <kbd>空格</kbd></button>
+      <button type="button" class="rv-btn rv-btn--soft" data-rv-hintbtn hidden>💡 给个提示</button>
+      <button type="button" class="rv-btn rv-btn--ghost" data-rv-skip title="这张先跳过，放到本轮最后">跳过</button>
+      <button type="button" class="rv-btn rv-btn--primary rv-next" data-rv-next hidden>下一张 → <kbd>空格</kbd></button>
+    </div>
+  </section>
 
   <div class="rv-review" data-rv-review hidden>
-    <div class="rv-compare">
-      <section class="rv-mine">
-        <h3>你的答案</h3>
-        <div class="rv-mine__text" data-rv-mine></div>
-        <details class="rv-prev" data-rv-prev hidden><summary>上次你是这样答的</summary><div data-rv-prevtext></div></details>
-      </section>
-      <section class="rv-ref">
-        <h3>参考答案</h3>
-        <div class="rv-ref__body" data-rv-ref></div>
-      </section>
-    </div>
-
+    <section class="rv-ref">
+      <h3>参考答案</h3>
+      <div class="rv-ref__body" data-rv-ref></div>
+    </section>
     <section class="rv-keys">
-      <h3>逐条对照：你答到了哪些要点？ <span data-rv-keyscore></span></h3>
+      <h3>答题要点</h3>
       <ul data-rv-keys></ul>
     </section>
-
-    <section class="rv-grade">
-      <p class="rv-grade__hint" data-rv-suggest></p>
-      <div class="rv-grade__btns">
-        <button type="button" class="rv-gbtn rv-gbtn--0" data-rv-grade="0"><b>忘了</b><small data-rv-ivl="0"></small><kbd>1</kbd></button>
-        <button type="button" class="rv-gbtn rv-gbtn--1" data-rv-grade="1"><b>模糊</b><small data-rv-ivl="1"></small><kbd>2</kbd></button>
-        <button type="button" class="rv-gbtn rv-gbtn--2" data-rv-grade="2"><b>记得</b><small data-rv-ivl="2"></small><kbd>3</kbd></button>
-        <button type="button" class="rv-gbtn rv-gbtn--3" data-rv-grade="3"><b>轻松</b><small data-rv-ivl="3"></small><kbd>4</kbd></button>
-      </div>
-    </section>
-
     <section class="rv-learn" data-rv-learn></section>
     <p class="rv-source" data-rv-source></p>
     <figure class="rv-curve" data-rv-curve></figure>
@@ -168,21 +154,20 @@ extra_js:
   <div class="rv-about__grid">
     <article class="rv-info">
       <h3><span aria-hidden="true">📉</span> 记忆模型</h3>
-      <p>每张卡有一个间隔 I（天），记忆按 R(t) = 0.9<sup>t/I</sup> 衰减，到期那天预计还记得 90%。答“记得”间隔乘以易度（初始 2.5），一直答对时大致是：</p>
+      <p>每张卡有一个间隔 I（天），记忆按 R(t) = 0.9<sup>t/I</sup> 衰减，到期那天预计还记得 90%。每次选“已掌握”，间隔乘以这张卡的易度（初始 2.5），一直掌握时大致是：</p>
       <ol class="rv-ladder" aria-label="间隔增长示例">
-        <li>1 天</li><li>3 天</li><li>8 天</li><li>20 天</li><li>1.7 个月</li><li>4 个月</li>
+        <li>4 天</li><li>10 天</li><li>26 天</li><li>2 个月</li><li>半年</li><li>1 年</li>
       </ol>
-      <p class="rv-info__fine">答“模糊”间隔只乘 1.2；答“忘了”10 分钟后重学，间隔减半。</p>
+      <p class="rv-info__fine">到期的卡从当天凌晨 4 点起出现，一天按凌晨 4 点分界。</p>
     </article>
     <article class="rv-info">
-      <h3><span aria-hidden="true">✅</span> 评分规则</h3>
-      <p>按勾选的要点比例给出建议，最后以你自己的选择为准。</p>
-      <div class="rv-scale" aria-label="要点比例与建议评分">
-        <span class="rv-scale__0" style="flex:40">忘了<small>&lt; 40%</small></span>
-        <span class="rv-scale__1" style="flex:35">模糊<small>40–75%</small></span>
-        <span class="rv-scale__2" style="flex:25">记得<small>≥ 75%</small></span>
-      </div>
-      <p class="rv-info__fine">进度只存在本浏览器。换设备时，用复习手册页的“导出 / 导入学习进度”。</p>
+      <h3><span aria-hidden="true">✅</span> 三档评分</h3>
+      <ul class="rv-grades">
+        <li class="rv-grades__0"><b>不会</b><span>新卡 1 天后再看；复习时选，间隔回到 1 天，易度下调</span></li>
+        <li class="rv-grades__1"><b>模糊</b><span>新卡 2 天后；复习时选，间隔约 ×1.4，易度略降</span></li>
+        <li class="rv-grades__2"><b>已掌握</b><span>新卡 4 天后；复习时选，间隔 × 易度，易度略升</span></li>
+      </ul>
+      <p class="rv-info__fine">选完还能改，以最后一次为准。进度只存在本浏览器，换设备用复习手册页的“导出 / 导入学习进度”。</p>
     </article>
     <article class="rv-info">
       <h3><span aria-hidden="true">📌</span> 题目来源</h3>
