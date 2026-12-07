@@ -6,7 +6,7 @@ author_profile: false
 wide: true
 page_class: "stats-page"
 extra_css:
-  - /assets/css/stats.css?v=20261207-st-v1
+  - /assets/css/stats.css?v=20261207-st-v2
 extra_js:
   - /assets/js/stats.js?v=20261207-st-v1
 ---
@@ -55,6 +55,18 @@ extra_js:
       <p class="st-geo__hint">按 IP 粗略定位，通常只能精确到城市，而且经常认错。这一行只显示给你自己看，没有记录下来。</p>
     </div>
   </section>
+
+  {%- assign vmap = site.data.stats.visitor_map -%}
+  {%- if vmap and vmap.src != blank -%}
+  <section class="st-map" aria-label="访客分布地图">
+    <h2>访客分布</h2>
+    <div class="st-map__frame">
+      <script type="text/javascript" id="mapmyvisitors" src="{{ vmap.src }}"></script>
+      <noscript><p class="st-map__fallback">地图需要 JavaScript 才能显示。</p></noscript>
+    </div>
+    <p class="st-map__hint">{% if vmap.caption != blank %}{{ vmap.caption }}{% else %}地图由 MapMyVisitors 绘制，每个点是一次访问的大致位置，从接入当天开始累计。{% endif %}</p>
+  </section>
+  {%- endif -%}
 
   <section class="st-note">
     <h2>关于这些数字</h2>
