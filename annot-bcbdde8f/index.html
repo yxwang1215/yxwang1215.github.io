@@ -208,7 +208,7 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("keydown", (e) => {
-  if (e.target.tagName === "TEXTAREA") return;
+  if (e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
   if (e.key === "ArrowRight") go(1); else if (e.key === "ArrowLeft") go(-1);
 });
 
@@ -243,4 +243,8 @@ document.addEventListener("change", (e) => {
   render();
 })();
 </script>
+<!-- Backtick terminal (site-wide). This page has no front matter, so the tags are written out. -->
+<link rel="stylesheet" href="/assets/css/site-extras.css?v=20261206-extras-v3">
+<script src="/assets/js/site-identity.js?v=20261207-term1"></script>
+<script src="/assets/js/site-extras.js?v=20261207-extras-v6" defer></script>
 </body></html>

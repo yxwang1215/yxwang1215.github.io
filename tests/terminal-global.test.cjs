@@ -57,3 +57,35 @@ test('no identity is hard-coded in the script those pages download', () => {
   const prompts = js.match(/guest@yxwang/g) || [];
   assert.equal(prompts.length, 1, 'the prompt must come from SHELL_PROMPT, chosen by the mode');
 });
+
+// Pages that skip the default layout (layout: null, or no front matter at all) never
+// see _includes/scripts.html, so each must load the terminal itself.
+test('standalone pages load the terminal too', () => {
+  const { execFileSync } = require('node:child_process');
+  const files = execFileSync('git', ['ls-files', '*.html'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\n').filter(Boolean)
+    .filter((f) => !/^(_|\.|tests\/|scripts\/)/.test(f));
+  const missing = [];
+  for (const f of files) {
+    const src = read(f);
+    if (!/<\/body>/i.test(src) && !/hogwarts-explorer\.html/.test(src)) continue;  // fragments
+    const hasFm = src.startsWith('---');
+    const layoutNull = hasFm && /^layout:\s*null\s*$/m.test(src.split('---')[1] || '');
+    if (hasFm && !layoutNull) continue;            // goes through the default layout
+    const via = src.includes('site-extras.js') || src.includes('{% include terminal.html %}')
+      || (src.includes('hogwarts-explorer.html') && read('_includes/hogwarts-explorer.html').includes('{% include terminal.html %}'));
+    if (!via) missing.push(f);
+    if (!hasFm && src.includes('site-extras.js')) {
+      assert.ok(src.indexOf('site-identity.js') < src.indexOf('site-extras.js'), `${f}: identity must load before site-extras.js`);
+    }
+  }
+  assert.deepEqual(missing, [], 'pages without the terminal');
+});
+
+test('the terminal include and the identity file share one payload', () => {
+  const inc = read('_includes/terminal.html');
+  assert.match(inc, /site-extras\.css/);
+  assert.ok(inc.indexOf('site-identity.js') < inc.indexOf('site-extras.js'));
+  assert.match(read('assets/js/site-identity.js'), /^---[\s\S]*---[\s\S]*\{% include yx-site-payload\.js %\}/);
+  assert.match(scripts, /window\.YX_SITE = \{% include yx-site-payload\.js %\}/);
+});
