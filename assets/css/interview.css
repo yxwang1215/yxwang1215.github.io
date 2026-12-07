@@ -338,6 +338,24 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
 .page__content .iv-hero__actions .iv-btn--cards:visited { background: linear-gradient(135deg, #6657c8, #9a7cf0); color: #fff !important; }
 .page__content .iv-hero__actions .iv-btn--learn,
 .page__content .iv-hero__actions .iv-btn--learn:visited { background: linear-gradient(135deg, #0f9488, #2bb3a3); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--pdf { background: #fff4e0; border-color: #f3d49a; color: #a35a00 !important; }
-.page__content .iv-hero__actions .iv-btn--export { background: #e7f5ee; border-color: #b9e0cc; color: #1f7a50 !important; }
-.page__content .iv-hero__actions .iv-btn--import { background: #fdecf1; border-color: #f4c2cf; color: #b8325a !important; }
+.page__content .iv-hero__actions .iv-btn--pdf { background: linear-gradient(135deg, #e07b00, #f5a524); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn--export { background: linear-gradient(135deg, #1a8a57, #34b27a); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn--import { background: linear-gradient(135deg, #d03a68, #ec6a8e); color: #fff !important; }
+/* The three export/import buttons share one row below the links. */
+.iv-hero__tools { flex-basis: 100%; display: flex; flex-wrap: nowrap; gap: .5rem; }
+@media (max-width: 640px) { .iv-hero__tools { flex-wrap: wrap; } }
+
+/* Overview cards: a light tint per direction. */
+.iv-card { --card-bg: #fff; --card-line: var(--iv-line); --card-ink: var(--iv-accent); background: var(--card-bg); border-color: var(--card-line); }
+.iv-card .iv-card__icon { color: var(--card-ink); }
+.iv-card:hover { border-color: var(--card-ink); }
+.iv-card[data-iv-card="foundations"] { --card-bg: #f1f4ff; --card-line: #d6defc; --card-ink: #3b5bdb; }
+.iv-card[data-iv-card="pretrain"]    { --card-bg: #eefaf4; --card-line: #c9ebd9; --card-ink: #1f8a5b; }
+.iv-card[data-iv-card="posttrain"]   { --card-bg: #f4f1ff; --card-line: #ddd6fb; --card-ink: #6657c8; }
+.iv-card[data-iv-card="infra"]       { --card-bg: #fff6ea; --card-line: #f5dfbd; --card-ink: #c46a00; }
+.iv-card[data-iv-card="inference"]   { --card-bg: #eaf8fa; --card-line: #c4e8ee; --card-ink: #0e8597; }
+.iv-card[data-iv-card="multimodal"]  { --card-bg: #fff0f5; --card-line: #f6d0de; --card-ink: #c23b6c; }
+.iv-card[data-iv-card="agent"]       { --card-bg: #f3f9ea; --card-line: #d9ebc2; --card-ink: #5c8a14; }
+.iv-card[data-iv-card="frontier"]    { --card-bg: #fff3ef; --card-line: #f7d6cb; --card-ink: #cc4b25; }
+.iv-card[data-iv-card="coding"]      { --card-bg: #f0f5fb; --card-line: #d2dfef; --card-ink: #33618f; }
+.iv-card[data-iv-card="strategy"]    { --card-bg: #faf5ee; --card-line: #eadfcd; --card-ink: #8a6a3a; }

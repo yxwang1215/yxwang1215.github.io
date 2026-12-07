@@ -8,7 +8,7 @@ wide: true
 page_class: "interview-page"
 extra_css:
   - /assets/css/learn.css?v=20261206-ln1
-  - /assets/css/interview.css?v=20261207-iv-v8
+  - /assets/css/interview.css?v=20261207-iv-v9
 extra_js:
   - /assets/js/interview.js?v=20261207-iv-v8
 ---
@@ -33,9 +33,11 @@ extra_js:
     <a class="iv-btn iv-btn--oj" href="{{ '/interview/oj/' | relative_url }}">⌨️ 去 OJ 刷手撕题（{{ site.data.interview.oj.size }} 道，浏览器内判题）→</a>
     <a class="iv-btn iv-btn--cards" href="{{ '/interview/review/' | relative_url }}">🧠 记忆卡片：按遗忘曲线复习 →</a>
     <a class="iv-btn iv-btn--learn" href="{{ '/interview/learn/' | relative_url }}">📖 图文教程（{{ site.learn.size }} 篇）</a>
+    <div class="iv-hero__tools">
     <button type="button" class="iv-btn iv-btn--pdf" data-iv-print="all">📄 导出整篇 PDF</button>
     <button type="button" class="iv-btn iv-btn--export" data-iv-backup="export" title="把掌握进度、复习计划和 OJ 代码导出为一个文件">⬇️ 导出学习进度</button>
     <button type="button" class="iv-btn iv-btn--import" data-iv-backup="import" title="在另一台设备或浏览器上导入进度文件">⬆️ 导入学习进度</button>
+    </div>
     <input type="file" accept="application/json,.json" data-iv-backup-file hidden>
   </div>
   <p class="iv-fine">进度只保存在当前浏览器（不同浏览器、设备之间不互通）。换设备时用“导出 / 导入学习进度”迁移。</p>
