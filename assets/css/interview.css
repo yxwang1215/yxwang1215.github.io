@@ -331,16 +331,19 @@ mark.iv-hit { background: #ffe58a; color: inherit; padding: 0 .05em; border-radi
   border: 1px solid transparent; border-radius: 12px; padding: .55rem 1rem; font-size: .88rem; font-weight: 600;
   transition: transform .12s, box-shadow .15s, filter .15s;
 }
-.page__content .iv-hero__actions .iv-btn:hover { transform: translateY(-1px); filter: saturate(1.15); box-shadow: 0 6px 16px rgba(29, 32, 48, .12); }
-.page__content .iv-hero__actions .iv-btn--oj,
-.page__content .iv-hero__actions .iv-btn--oj:visited { background: linear-gradient(135deg, #2f6fdb, #4c8df0); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--cards,
-.page__content .iv-hero__actions .iv-btn--cards:visited { background: linear-gradient(135deg, #6657c8, #9a7cf0); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--learn,
-.page__content .iv-hero__actions .iv-btn--learn:visited { background: linear-gradient(135deg, #0f9488, #2bb3a3); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--pdf { background: linear-gradient(135deg, #e07b00, #f5a524); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--export { background: linear-gradient(135deg, #1a8a57, #34b27a); color: #fff !important; }
-.page__content .iv-hero__actions .iv-btn--import { background: linear-gradient(135deg, #d03a68, #ec6a8e); color: #fff !important; }
+.page__content .iv-hero__actions .iv-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(29, 32, 48, .08); }
+.page__content .iv-hero__actions .iv-btn--oj, .page__content .iv-hero__actions .iv-btn--oj:visited { background: #dfe9ff; border-color: #b3c9f8; color: #1f4fae !important; }
+.page__content .iv-hero__actions .iv-btn--oj:hover { background: #cfdcfd; border-color: #1f4fae; }
+.page__content .iv-hero__actions .iv-btn--cards, .page__content .iv-hero__actions .iv-btn--cards:visited { background: #e9e4ff; border-color: #c4baf6; color: #4b3cad !important; }
+.page__content .iv-hero__actions .iv-btn--cards:hover { background: #ddd6fd; border-color: #4b3cad; }
+.page__content .iv-hero__actions .iv-btn--learn, .page__content .iv-hero__actions .iv-btn--learn:visited { background: #daf3ee; border-color: #a6dcd2; color: #0b6f66 !important; }
+.page__content .iv-hero__actions .iv-btn--learn:hover { background: #c8ece5; border-color: #0b6f66; }
+.page__content .iv-hero__actions .iv-btn--pdf, .page__content .iv-hero__actions .iv-btn--pdf:visited { background: #ffebcf; border-color: #f2c785; color: #965000 !important; }
+.page__content .iv-hero__actions .iv-btn--pdf:hover { background: #ffe0b5; border-color: #965000; }
+.page__content .iv-hero__actions .iv-btn--export, .page__content .iv-hero__actions .iv-btn--export:visited { background: #ddf3e6; border-color: #a8d9bc; color: #176c43 !important; }
+.page__content .iv-hero__actions .iv-btn--export:hover { background: #cbecd8; border-color: #176c43; }
+.page__content .iv-hero__actions .iv-btn--import, .page__content .iv-hero__actions .iv-btn--import:visited { background: #fde3ec; border-color: #f1b4c7; color: #a82a54 !important; }
+.page__content .iv-hero__actions .iv-btn--import:hover { background: #fbd3e0; border-color: #a82a54; }
 /* The three export/import buttons share one row below the links. */
 .iv-hero__tools { flex-basis: 100%; display: flex; flex-wrap: nowrap; gap: .5rem; }
 @media (max-width: 640px) { .iv-hero__tools { flex-wrap: wrap; } }
