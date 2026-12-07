@@ -9,6 +9,10 @@ const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
+const PYTHON = process.env.REVIEW_PYTHON || 'python3';
+// The page data comes from YAML; CI jobs without PyYAML skip this smoke test instead of failing.
+let skip = false;
+try { execFileSync(PYTHON, ['-c', 'import yaml'], { stdio: 'ignore' }); } catch (e) { skip = `needs ${PYTHON} with PyYAML`; }
 const PY = `
 import json, re, yaml
 from pathlib import Path
@@ -47,7 +51,7 @@ function makeEl(sel) {
 }
 
 function boot(storage = {}) {
-  const data = execFileSync('python3', ['-c', PY], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
+  const data = execFileSync(PYTHON, ['-c', PY], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20 });
   const els = new Map();
   const doc = {
     handlers: {},
@@ -68,7 +72,7 @@ function boot(storage = {}) {
   return { $: (s) => doc.querySelector(s), doc, storage, data: JSON.parse(data) };
 }
 
-test('page boots, draws today\'s new cards and records a graded answer', () => {
+test('page boots, draws today\'s new cards and records a graded answer', { skip }, () => {
   const { $, storage, data } = boot();
   const total = data.dirs.reduce((n, d) => n + d.cards.length, 0);
   assert.ok(total >= 150, `cards: ${total}`);
@@ -95,7 +99,7 @@ test('page boots, draws today\'s new cards and records a graded answer', () => {
 
 });
 
-test('grading schedules the card and keeps progress across reloads', () => {
+test('grading schedules the card and keeps progress across reloads', { skip }, () => {
   const storage = {};
   let page = boot(storage);
   page.$('[data-rv-start]').fire('click');
