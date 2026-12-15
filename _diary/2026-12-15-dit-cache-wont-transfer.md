@@ -1,6 +1,6 @@
 ---
 title: "DiT 的缓存，循环 Transformer 接不住"
-date: 2026-12-15 21:00:00 +0800
+date: 2026-12-15 12:00:00 +0800
 subtitle: "去噪轨迹平滑所以能缓存，循环每轮都在大改所以不能"
 excerpt: "把 DiT 的特征缓存（TaylorSeer、FORA、L2P、LESA、Z-Cache、ClusCa）系统性搬到循环 Transformer 上，六条移植方法没有一条在同等显存下净胜一个普通的逐轮量化基线。唯一看起来亮眼的那条，拆开后是测量假象。"
 cover: /images/diary/2026-12-15-dit-cache-wont-transfer.svg
