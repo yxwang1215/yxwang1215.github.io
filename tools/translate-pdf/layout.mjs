@@ -99,20 +99,38 @@ export function fitBlock(block, text, measure, phWidth, opts = {}) {
     if (lines.length <= budget) { best = { size, lines, scale }; break; }
   }
   const size = best.size;
-  const leading = block.lines.length > 1
-    ? Math.max(block.leading, size * 1.16)
-    : Math.max(block.leading, size * 1.2);
-  const baselines = [];
-  for (let i = 0; i < best.lines.length; i++) {
-    baselines.push(i < block.lines.length ? block.lines[i].y : baselines[i - 1] - leading);
-  }
+  const count = best.lines.length;
+
+  // Chinese needs fewer lines than English, which would leave a hole at the
+  // foot of every paragraph and make the page look nothing like the original.
+  // Spread the lines over the space the paragraph occupied instead.
+  const first = block.lines[0].y;
+  const last = block.lines[block.lines.length - 1].y;
+  const span = first - last;
+  let leading;
+  if (count > 1) {
+    const natural = Math.max(block.leading, size * 1.2);
+    leading = span > 0 ? span / (count - 1) : natural;
+    leading = Math.min(Math.max(leading, size * 1.14), Math.max(natural, size * 1.8));
+  } else leading = Math.max(block.leading, size * 1.2);
+
+  const indent = block.lines.length > 1 && block.lines[0].x0 > block.x0 + 0.4 * block.size
+    ? block.lines[0].x0 - block.x0 : 0;
+
   const placed = best.lines.map((line, i) => {
-    let x = block.x0;
+    const lineLeft = block.x0 + (i === 0 ? indent : 0);
+    const room = boxWidth - (i === 0 ? indent : 0);
+    let x = lineLeft;
     if (block.align === 'center') x = block.x0 + (boxWidth - line.width) / 2;
-    else if (i === 0 && block.lines[0] && block.lines.length > 1 && block.lines[0].x0 > block.x0 + 0.4 * block.size) {
-      x = block.lines[0].x0; // keep a first-line indent
+    // Justify every line but the last, as the original paragraph was set.
+    let extra = 0;
+    if (block.justified && i < count - 1 && line.tokens.length >= 4) {
+      const gaps = line.tokens.length - 1;
+      const slack = room - line.width;
+      // Stretching a line much further looks worse than a ragged edge.
+      if (slack > 0 && slack < room * 0.2 && slack / gaps < size * 0.42) extra = slack / gaps;
     }
-    return { ...line, x, y: baselines[i] };
+    return { ...line, x, y: first - i * leading, extra };
   });
   const bottom = placed.length ? placed[placed.length - 1].y : block.bottom;
   return { size, leading, lines: placed, overflow: Math.max(0, block.bottom - bottom) };

@@ -144,11 +144,18 @@ async function geminiBatch(texts, cfg, signal) {
 
 /* --------------------------------------------------------------- batching */
 
-/** Group segments so each request stays inside the engine's comfortable size. */
+/**
+ * Group segments so each request stays inside the engine's comfortable size.
+ *
+ * The free endpoints are asked for one segment at a time: given several `q`
+ * parameters they sometimes answer with an empty string, or with another
+ * query's translation, and a silently mismatched answer is worse than a few
+ * more requests.
+ */
 function makeBatches(texts, cfg) {
   const kind = PROVIDERS[cfg.provider]?.kind || 'mt';
-  const maxChars = kind === 'mt' ? 1400 : 3200;
-  const maxItems = kind === 'mt' ? 8 : 18;
+  const maxChars = kind === 'mt' ? 1800 : 3200;
+  const maxItems = kind === 'mt' ? 1 : 18;
   const batches = [];
   let cur = [];
   let chars = 0;
@@ -168,6 +175,20 @@ function placeholderIds(text) {
   PH.lastIndex = 0;
   while ((m = PH.exec(text))) ids.push(m[1] + m[2]);
   return ids.sort().join(',');
+}
+
+/**
+ * Did the engine actually translate, or hand back something degenerate?
+ * A long paragraph that comes back as a couple of characters plus the
+ * placeholders means the request was throttled or mis-served.
+ */
+function implausible(src, out) {
+  const strip = (t) => String(t).replace(/\{[vg]\d+\}/g, '').replace(/\s+/g, '');
+  const a = strip(src);
+  const b = strip(out);
+  if (!a) return false;
+  if (!b) return a.length > 2;
+  return a.length >= 24 && b.length < Math.max(6, a.length * 0.18);
 }
 
 /** Tidy spacing the MT engines add around placeholders and CJK text. */
@@ -225,6 +246,8 @@ export async function translateAll(texts, cfg, { signal, onProgress, onError } =
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const out = await call(items);
+        const broken = idx.filter((i, k) => implausible(texts[i], out[k] || ''));
+        if (broken.length) throw new Error('翻译服务返回了不完整的结果');
         idx.forEach((i, k) => {
           const value = normalize(out[k] || '', texts[i]) || texts[i];
           results[i] = value;

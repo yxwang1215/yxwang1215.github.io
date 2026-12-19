@@ -23,15 +23,32 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
  * @param {'mono'|'dual'} job.mode
  */
 export async function compose(job) {
-  const { srcBytes, pages, painter, fontPack, lib, fontkit, mode = 'mono', onProgress, options = {} } = job;
+  const { srcBytes, pages, painter, fontPack, lib, fontkit, mode = 'mono', onProgress, onStatus, options = {} } = job;
   const { PDFDocument, rgb } = lib;
   const src = await PDFDocument.load(srcBytes, { ignoreEncryption: true, updateMetadata: false });
   const out = await PDFDocument.create();
   out.registerFontkit(fontkit);
 
-  const allText = pages.flatMap((p) => p.blocks.filter((b) => b.translation).map((b) => b.translation)).join('');
-  const font = await out.embedFont(fontPack.subsetFor(allText), { subset: false });
-  const measure = (text, size) => {
+  // Match the original body face: a paper set in Times gets a Chinese serif,
+  // everything else a sans. Only the faces a document needs are embedded.
+  const faceMode = options.faceMode || 'auto';
+  const faceOf = (block) => faceMode === 'auto' ? (block.face === 'serif' ? 'serif' : 'sans') : faceMode;
+  const textByFace = new Map();
+  for (const page of pages) {
+    for (const block of page.blocks || []) {
+      if (!block.translation) continue;
+      const face = faceOf(block);
+      textByFace.set(face, (textByFace.get(face) || '') + block.translation);
+    }
+  }
+  const fonts = new Map();
+  for (const [face, text] of textByFace) {
+    const name = await fontPack.ensure(face, onStatus);
+    fonts.set(face, await out.embedFont(fontPack.subsetFor(text, name), { subset: false }));
+  }
+  const fallback = fonts.values().next().value;
+  const fontFor = (block) => fonts.get(faceOf(block)) || fallback;
+  const measureWith = (font) => (text, size) => {
     try { return font.widthOfTextAtSize(text, size); } catch { return size * 0.6 * text.length; }
   };
 
@@ -48,7 +65,7 @@ export async function compose(job) {
     const todo = model.blocks.filter((b) => b.translation && b.translation !== b.source);
     if (todo.length) {
       const paint = await painter(i);
-      await drawPage({ page, model, todo, paint, font, measure, rgb, out, options, stats });
+      await drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats });
       paint.release?.();
     }
     onProgress?.(i + 1, indices.length);
@@ -58,7 +75,7 @@ export async function compose(job) {
   return { bytes, stats };
 }
 
-async function drawPage({ page, model, todo, paint, font, measure, rgb, out, options, stats }) {
+async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats }) {
   const plans = [];
   for (const block of todo) {
     stats.blocks++;
@@ -89,6 +106,8 @@ async function drawPage({ page, model, todo, paint, font, measure, rgb, out, opt
 
   for (const plan of plans) {
     const { block, fg } = plan;
+    const font = fontFor(block);
+    const measure = measureWith(font);
     const frags = new Map(block.mathSegments.map((f) => [f.id, f]));
     const phWidth = (id, size) => {
       const f = frags.get(id);
@@ -101,17 +120,19 @@ async function drawPage({ page, model, todo, paint, font, measure, rgb, out, opt
       maxX: page.getWidth() - (options.pageMargin ?? 16)
     });
     const color = rgb(clamp01(fg[0] / 255), clamp01(fg[1] / 255), clamp01(fg[2] / 255));
+    const bold = block.bold || block.kind === 'heading';
     for (const line of fit.lines) {
       let x = line.x;
       let buffer = '';
-      const flush = () => {
-        if (!buffer) return;
+      // A justified line is drawn token by token with the slack shared out
+      // between them; otherwise whole runs go down in one operation.
+      const write = (text) => {
         const opts = { x, y: line.y, size: fit.size, font, color };
-        page.drawText(buffer, opts);
-        if (block.bold || block.kind === 'heading') page.drawText(buffer, { ...opts, x: x + fit.size * 0.028 });
-        x += measure(buffer, fit.size);
-        buffer = '';
+        page.drawText(text, opts);
+        if (bold) page.drawText(text, { ...opts, x: x + fit.size * 0.028 });
+        x += measure(text, fit.size);
       };
+      const flush = () => { if (buffer) { write(buffer); buffer = ''; } };
       for (const token of line.tokens) {
         if (token.kind === 'ph') {
           flush();
@@ -121,6 +142,10 @@ async function drawPage({ page, model, todo, paint, font, measure, rgb, out, opt
             x += drawn;
             if (drawn) stats.images++;
           }
+          x += line.extra || 0;
+        } else if (line.extra) {
+          write(token.text);
+          x += line.extra;
         } else buffer += token.text;
       }
       flush();

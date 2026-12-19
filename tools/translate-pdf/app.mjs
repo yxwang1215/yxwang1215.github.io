@@ -21,7 +21,7 @@ const $ = (id) => document.getElementById(id);
 const els = {};
 for (const id of ['file', 'drop', 'pick', 'filecard', 'filename', 'filemeta', 'clear', 'provider', 'providerHint',
   'keyFields', 'apiKey', 'model', 'baseField', 'baseUrl', 'rememberKey', 'targetLang', 'test', 'testResult',
-  'range', 'concurrency', 'skipRefs', 'keepFurniture', 'protectImages', 'glossary', 'run', 'cancel',
+  'faceMode', 'range', 'concurrency', 'skipRefs', 'keepFurniture', 'protectImages', 'glossary', 'run', 'cancel',
   'progress', 'bar', 'stage', 'error', 'done', 'download', 'stats', 'prev', 'next', 'pageLabel',
   'canvasSrc', 'canvasOut', 'outPlaceholder', 'segments', 'segCount', 'recompose']) els[id] = $(id);
 
@@ -78,6 +78,7 @@ function readSettings() {
     sourceLang: 'en',
     concurrency: Math.min(8, Math.max(1, Number(els.concurrency.value) || 4)),
     mode: document.querySelector('input[name=mode]:checked').value,
+    faceMode: els.faceMode.value,
     range: els.range.value.trim(),
     skipReferences: els.skipRefs.checked,
     keepFurniture: els.keepFurniture.checked,
@@ -96,7 +97,7 @@ function saveSettings() {
     provider: s.provider, model: els.model.value.trim(), baseUrl: els.baseUrl.value.trim(),
     targetLang: s.targetLang, mode: s.mode, concurrency: s.concurrency,
     skipReferences: s.skipReferences, keepFurniture: s.keepFurniture, protectImages: s.protectImages,
-    glossary: els.glossary.value, rememberKey: keep, apiKey: keep ? s.apiKey : ''
+    glossary: els.glossary.value, faceMode: s.faceMode, rememberKey: keep, apiKey: keep ? s.apiKey : ''
   }));
 }
 
@@ -110,6 +111,7 @@ function restoreSettings() {
   els.rememberKey.checked = !!saved.rememberKey;
   els.apiKey.value = saved.apiKey || '';
   els.concurrency.value = saved.concurrency || 4;
+  if (saved.faceMode) els.faceMode.value = saved.faceMode;
   els.glossary.value = saved.glossary || '';
   if (typeof saved.skipReferences === 'boolean') els.skipRefs.checked = saved.skipReferences;
   if (typeof saved.keepFurniture === 'boolean') els.keepFurniture.checked = saved.keepFurniture;
@@ -315,10 +317,10 @@ async function translateDocument() {
 
     // 3. Compose.
     setStage('加载中文字体…', 0.78);
-    state.fontPack = state.fontPack || await new FontPack({
-      fontUrl: './assets/NotoSansSC-sub.ttf.gz',
+    state.fontPack = state.fontPack || new FontPack({
+      faces: { serif: './assets/NotoSerifSC-sub.ttf.gz', sans: './assets/NotoSansSC-sub.ttf.gz' },
       wasmUrl: './lib/hb-subset.wasm'
-    }).load((msg) => setStage(msg, 0.78));
+    });
     await buildOutput(settings, 0.82);
 
     const spent = ((performance.now() - started) / 1000).toFixed(0);
@@ -348,8 +350,9 @@ async function buildOutput(settings, base = 0.1) {
     lib: window.PDFLib,
     fontkit: window.fontkit,
     fontPack: state.fontPack,
-    options: { protectImages: settings.protectImages },
+    options: { protectImages: settings.protectImages, faceMode: settings.faceMode },
     painter: makePainter,
+    onStatus: (msg) => setStage(msg, base),
     onProgress: (done, count) => setStage(`排版第 ${done}/${count} 页…`, base + (1 - base) * (done / count))
   });
 
@@ -458,7 +461,7 @@ for (const tab of document.querySelectorAll('.tabs button')) {
   });
 }
 
-for (const el of [els.targetLang, els.concurrency, els.skipRefs, els.keepFurniture, els.protectImages, els.glossary, els.rememberKey]) {
+for (const el of [els.targetLang, els.faceMode, els.concurrency, els.skipRefs, els.keepFurniture, els.protectImages, els.glossary, els.rememberKey]) {
   el.addEventListener('change', saveSettings);
 }
 

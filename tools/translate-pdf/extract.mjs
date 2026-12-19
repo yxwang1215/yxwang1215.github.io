@@ -117,7 +117,10 @@ function buildLines(runs, gutters = [], gapFactor = 2.4) {
   const rows = [];
   for (const run of upright) {
     const row = rows[rows.length - 1];
-    if (row && Math.abs(row.y - run.y) <= Math.max(0.32 * run.size, 0.8)) {
+    // Generous enough to absorb superscripts and the two halves of an inline
+    // fraction into the text row they belong to, but well below the leading
+    // of a real next line.
+    if (row && Math.abs(row.y - run.y) <= Math.max(0.7 * run.size, 0.8)) {
       row.runs.push(run);
       row.y = (row.y * (row.runs.length - 1) + run.y) / row.runs.length;
     } else rows.push({ y: run.y, runs: [run] });
@@ -231,17 +234,24 @@ function buildBlocks(lines, page) {
     const startsNew = BULLET.test(line.text) || (prevShort && line.x0 <= blockX0 + 0.6 * line.size);
     const comparable = sizeRatio > 0.82 && sizeRatio < 1.22;
     const sameTrack = line.column === prev.column;
+    // A displayed equation is its own block: merged into the paragraph below
+    // it, the Chinese would start on the equation's own line and cover it.
+    const mathRow = (l) => l.mathShare >= 0.9;
+    const sameNature = mathRow(prev) === mathRow(line);
     // A bold run-in heading, or any change of typeface, ends the paragraph:
     // without this, "3.1 Pre-training BERT" is glued to the text below it.
     const faceChanged = prev.family && line.family && prev.family !== line.family;
     const sameStyle = prev.bold === line.bold &&
       !(faceChanged && Math.abs(prev.size - line.size) > 0.05 * prev.size);
-    if (tightEnough && sameColumn && sameTrack && sameStyle && comparable && !startsNew) cur.lines.push(line);
+    if (tightEnough && sameColumn && sameTrack && sameNature && sameStyle && comparable && !startsNew) cur.lines.push(line);
     else { push(); cur = { lines: [line] }; }
   }
   push();
   return blocks;
 }
+
+/** Font names that mean the original body text is a serif face. */
+const SERIF_FONT = /(times|roman|serif|minion|garamond|georgia|baskerville|caslon|palatino|charter|libertine|cmr\d|nimbusrom|utopia|stix|kepler|book|cambria|constantia)/i;
 
 const CAPTION = /^\s*(?:figure|fig\.?|table|algorithm|listing|eq\.?|equation)\s*\d/i;
 const SKIPPABLE = /^(?:[\s\d.,:;()[\]{}+\-–—*/=<>%$#@~^_|\\'"`]|[A-Za-z]\b)*$/;
@@ -258,11 +268,24 @@ function contactShare(text) {
 function classify(block, page) {
   const { text, lines } = block;
   const letters = (text.match(LETTERS) || []).length;
+  const words = (text.match(/[A-Za-z]{3,}/g) || []).length;
+  // A displayed equation is mostly symbols with a couple of roman words in it
+  // ("Attention(Q, K, V ) = softmax(...)"). Translating one destroys it, so
+  // the test is deliberately eager: wide math runs, stacked glyphs such as
+  // fractions and roots, or too few real words all mean "leave it alone".
+  const mathWidth = lines.reduce((sum, line) => sum +
+    line.segments.filter((seg) => seg.type === 'math').reduce((w, seg) => w + (seg.x1 - seg.x0), 0), 0);
+  const textWidth = lines.reduce((sum, line) => sum + (line.x1 - line.x0), 0) || 1;
+  const stacked = (block.top - block.bottom) > lines.length * block.size * 2;
   const y = block.top;
   const nearEdge = y > page.height - 0.065 * page.height || block.bottom < 0.055 * page.height;
   if (lines.length === 1 && nearEdge && text.trim().length < 90) return 'furniture';
   if (block.mathShare > 0.55 || letters < 2) return 'math';
   if (SKIPPABLE.test(text)) return 'math';
+  if (mathWidth / textWidth > 0.42) return 'math';
+  if (stacked && mathWidth > 0) return 'math';
+  if (words < 3 && mathWidth > 0) return 'math';
+  if (words < 1 && letters < 6) return 'math';
   if (contactShare(text) > 0.4) return 'contact';
   if (/@[\w.-]+\.\w{2,}/.test(text) && text.trim().length < 160) return 'contact';
   // Author lines: Title Case, no digits, and never the largest type on the
@@ -286,11 +309,17 @@ function finishBlock(draft, page) {
   for (let i = 1; i < lines.length; i++) gaps.push(lines[i - 1].y - lines[i].y);
   const leading = gaps.length ? median(gaps) : size * 1.21;
   const text = lines.map((l) => l.text).join(' ').replace(/\s+/g, ' ').replace(/(\w)-\s(?=[a-z])/g, '$1').trim();
+  // Papers are usually justified; reproducing that is most of what makes a
+  // translated page still look like the original.
+  const flush = lines.slice(0, -1).filter((l) => Math.abs(l.x1 - x1) < Math.max(1.6, 0.012 * (x1 - x0)));
+  const justified = lines.length >= 3 && flush.length >= Math.ceil((lines.length - 1) * 0.7);
   const centered = lines.length > 1 && lines.every((l) =>
     Math.abs((l.x0 - x0) - (x1 - l.x1)) < Math.max(3, 0.22 * (x1 - x0)) && l.x0 > x0 + 0.5);
   const block = {
     lines, text, x0, x1, top, bottom, size, leading, column: lines[0].column ?? 0,
     align: centered ? 'center' : 'left',
+    justified: justified && !centered,
+    face: SERIF_FONT.test(dominant(lines.map((l) => l.family))) ? 'serif' : 'sans',
     bold: lines.filter((l) => l.bold).length * 2 > lines.length,
     mathShare: lines.reduce((a, l) => a + l.mathShare, 0) / lines.length,
     mathSegments: []
