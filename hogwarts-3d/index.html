@@ -31,9 +31,9 @@ sitemap: true
 
     <main class="h3d-main">
       <aside class="h3d-rail" aria-label="3D scene navigation">
-        <p class="h3d-eyebrow">The Unmapped World · 01–14</p>
+        <p class="h3d-eyebrow">The Unmapped World · A continuous map</p>
         <h2>Walk the whole school.</h2>
-        <p class="h3d-rail-lede">A consistent 3D companion to the original Hogwarts atlas. Choose a place, then orbit, zoom and inspect the architecture that connects the map.</p>
+        <p class="h3d-rail-lede">A continuous 3D companion to the original Hogwarts atlas. Enter first-person mode, capture the mouse and walk from the castle to the lake, forest and Hogsmeade without changing scenes.</p>
 
         <section class="h3d-location-group" aria-labelledby="h3d-world-heading">
           <h3 id="h3d-world-heading">World &amp; village</h3>
@@ -68,8 +68,9 @@ sitemap: true
         <div class="h3d-toolbar">
           <div class="h3d-toolbar-status" data-state="ready"><span id="h3d-status">Procedural scene ready · dusk study</span></div>
           <div class="h3d-toolbar-actions">
-            <button class="h3d-tool-button" type="button" data-action="reset">Reset view</button>
-            <button class="h3d-tool-button" type="button" data-action="orbit" aria-pressed="true">Auto orbit</button>
+            <button class="h3d-tool-button" type="button" data-action="walk" aria-pressed="true">First-person</button>
+            <button class="h3d-tool-button" type="button" data-action="overview" aria-pressed="false">Map overview</button>
+            <button class="h3d-tool-button" type="button" data-action="reset">Return to gate</button>
           </div>
         </div>
         <div class="h3d-viewport" id="h3d-stage">
@@ -87,6 +88,19 @@ sitemap: true
             <text class="h3d-fallback-note" x="450" y="526" text-anchor="middle">WebGL is unavailable. The atlas remains available in 2D.</text>
           </svg>
           <div class="h3d-hud" aria-hidden="true"><span class="h3d-hud-mark">✣</span><span id="h3d-hud-label">Hogwarts Castle</span></div>
+          <div class="h3d-mode-hint" id="h3d-mode-hint">Click the map to enter · WASD / arrows to walk · Esc to release</div>
+          <div class="h3d-coordinates" id="h3d-coordinates" aria-live="polite">X 000 · Z 000</div>
+          <svg class="h3d-minimap" id="h3d-minimap" viewBox="0 0 220 150" role="img" aria-label="Map overview of Hogwarts and its surroundings">
+            <rect class="h3d-minimap-bg" x="0" y="0" width="220" height="150" rx="4"/>
+            <path class="h3d-minimap-lake" d="M8 74c27-19 53-15 78-7 24 7 37 2 57-5 25-9 47-4 69 8v71H8Z"/>
+            <path class="h3d-minimap-forest" d="M12 58 31 19l16 39 17-32 17 32M162 60l17-37 17 37 14-28 5 29"/>
+            <path class="h3d-minimap-path" d="M101 60 77 82 50 103M119 63l25 17 27 24M105 77l-3 56"/>
+            <path class="h3d-minimap-castle" d="M81 52h52v29H81Zm-10 10h13v19H71Zm61-4h14v23h-14Zm-42-19h12v44H80Zm25-8h13v52h-13Z"/>
+            <path class="h3d-minimap-village" d="M151 95h12V82l9-7 9 7v13h10V83l9-7 9 7v12h7v15h-65Z"/>
+            <circle class="h3d-minimap-player" id="h3d-player-dot" cx="105" cy="75" r="3.2"/>
+            <text class="h3d-minimap-label" x="105" y="12" text-anchor="middle">HOGWARTS GROUNDS</text>
+            <text class="h3d-minimap-label" x="175" y="126" text-anchor="middle">HOGSMEADE</text>
+          </svg>
           <div class="h3d-compass" aria-hidden="true"><span>N</span></div>
           <p class="h3d-toast" id="h3d-toast" role="status" aria-live="polite"></p>
         </div>
@@ -94,7 +108,7 @@ sitemap: true
         <div class="h3d-caption">
           <div>
             <h2 id="h3d-location-title">Hogwarts Castle</h2>
-            <p id="h3d-location-description">The ancient keep gathers its towers around a candlelit courtyard. This procedural reconstruction keeps the same regions and scene names as the original atlas while making the connecting architecture visible.</p>
+            <p id="h3d-location-description">The ancient keep gathers its towers around a candlelit courtyard. Click the model to capture the mouse, then use WASD or the arrow keys to walk across the continuous grounds.</p>
           </div>
           <div class="h3d-caption-meta">
             <span id="h3d-location-source">Atlas source · /hogwarts/castle/keep/</span>
@@ -105,7 +119,7 @@ sitemap: true
             </div>
           </div>
         </div>
-        <p id="h3d-help" hidden>Drag to orbit around the model. Use the location list to move between the grounds and interior rooms.</p>
+        <p id="h3d-help" hidden>Click the model to capture the mouse. Use W A S D or the arrow keys to walk, move the mouse to look around, and press Escape to release the pointer.</p>
       </section>
     </main>
 

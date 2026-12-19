@@ -19,6 +19,9 @@
   var sourceNode = document.getElementById("h3d-location-source");
   var hudNode = document.getElementById("h3d-hud-label");
   var toastNode = document.getElementById("h3d-toast");
+  var modeHintNode = document.getElementById("h3d-mode-hint");
+  var coordinatesNode = document.getElementById("h3d-coordinates");
+  var playerDotNode = document.getElementById("h3d-player-dot");
   var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var toastTimer = 0;
 
@@ -51,14 +54,15 @@
     try {
       var three = await import("/assets/vendor/three/three.module.min.js");
       var controlsModule = await import("/assets/vendor/three/examples/jsm/controls/OrbitControls.js");
-      createExperience(three, controlsModule.OrbitControls);
+      var pointerModule = await import("/assets/vendor/three/examples/jsm/controls/PointerLockControls.js");
+      createExperience(three, controlsModule.OrbitControls, pointerModule.PointerLockControls);
     } catch (error) {
       console.error("Hogwarts 3D could not load", error);
       showFallback("3D library unavailable · illustrated fallback");
     }
   }
 
-  function createExperience(THREE, OrbitControls) {
+  function createExperience(THREE, OrbitControls, PointerLockControls) {
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x09151b);
     scene.fog = new THREE.FogExp2(0x0b171d, 0.0043);
@@ -80,17 +84,27 @@
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
 
-    var controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.075;
-    controls.enablePan = true;
-    controls.screenSpacePanning = false;
-    controls.minDistance = 10;
-    controls.maxDistance = 270;
-    controls.maxPolarAngle = Math.PI / 2.04;
-    controls.target.set(0, 17, 0);
-    controls.autoRotate = !reducedMotion;
-    controls.autoRotateSpeed = 0.38;
+    var orbitControls = new OrbitControls(camera, canvas);
+    orbitControls.enableDamping = true;
+    orbitControls.dampingFactor = 0.075;
+    orbitControls.enablePan = true;
+    orbitControls.screenSpacePanning = false;
+    orbitControls.minDistance = 10;
+    orbitControls.maxDistance = 420;
+    orbitControls.maxPolarAngle = Math.PI / 2.04;
+    orbitControls.target.set(0, 17, 0);
+    orbitControls.autoRotate = false;
+    orbitControls.autoRotateSpeed = 0.38;
+
+    var pointerControls = new PointerLockControls(camera, canvas);
+    var viewMode = "walk";
+    var movement = { forward: false, backward: false, left: false, right: false };
+    var playerPosition = new THREE.Vector3(0, 5.6, 66);
+    var playerSpeed = 15;
+    var walkBounds = { minX: -108, maxX: 108, minZ: -72, maxZ: 78, minY: 5.6, maxY: 5.6 };
+    camera.position.copy(playerPosition);
+    camera.lookAt(0, 5.8, 18);
+    orbitControls.enabled = false;
 
     var palette = {
       stone: 0x697471,
@@ -804,6 +818,17 @@
     createOwlery();
     createKitchens();
 
+    var playerMarker = new THREE.Group();
+    var playerRing = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.55, 24), makeMaterial(palette.gold, { emissive: palette.gold, emissiveIntensity: 1.2, side: THREE.DoubleSide }));
+    playerRing.rotation.x = -Math.PI / 2;
+    playerMarker.add(playerRing);
+    var playerArrow = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.8, 6), materials.candle);
+    playerArrow.position.y = 0.65;
+    playerMarker.add(playerArrow);
+    playerMarker.position.copy(playerPosition);
+    playerMarker.position.y = 0.45;
+    scene.add(playerMarker);
+
     var stars = createStars();
     scene.add(stars);
 
@@ -845,7 +870,7 @@
         source: "Atlas source · /hogwarts/castle/keep/",
         status: "Castle exterior · keep, towers and bridge",
         hud: "Hogwarts Castle",
-        position: [74, 54, 96], target: [0, 18, 10], kind: "world"
+        position: [74, 54, 96], target: [0, 18, 10], spawn: [0, 5.6, 66], kind: "world"
       },
       grounds: {
         title: "The Grounds",
@@ -853,7 +878,7 @@
         source: "Atlas source · /hogwarts/grounds/",
         status: "The grounds · lake, forest and pitch",
         hud: "The Grounds",
-        position: [128, 67, 105], target: [0, 4, 28], kind: "world"
+        position: [128, 67, 105], target: [0, 4, 28], spawn: [35, 5.6, 42], kind: "world"
       },
       hogsmeade: {
         title: "Hogsmeade",
@@ -861,7 +886,7 @@
         source: "Atlas source · /hogwarts/hogsmeade/",
         status: "Hogsmeade · high street and village square",
         hud: "Hogsmeade",
-        position: [120, 44, 78], target: [73, 9, -20], kind: "world"
+        position: [120, 44, 78], target: [73, 9, -20], spawn: [72, 5.6, 38], kind: "world"
       },
       lake: {
         title: "Black Lake",
@@ -869,7 +894,7 @@
         source: "Atlas source · /hogwarts/grounds/black-lake/",
         status: "Black Lake · boathouse and old pier",
         hud: "Black Lake",
-        position: [-132, 43, 87], target: [-58, 0, 25], kind: "world"
+        position: [-132, 43, 87], target: [-58, 0, 25], spawn: [-58, 5.6, 72], kind: "world"
       },
       "great-hall": {
         title: "The Great Hall",
@@ -956,9 +981,75 @@
     var activeKey = "castle";
     var destination = {
       position: camera.position.clone(),
-      target: controls.target.clone()
+      target: orbitControls.target.clone()
     };
     var worldVisible = true;
+
+    function updatePlayerMarker() {
+      playerMarker.position.set(playerPosition.x, 0.45, playerPosition.z);
+      playerMarker.visible = worldVisible && viewMode === "overview";
+      if (coordinatesNode) {
+        coordinatesNode.textContent = "X " + String(Math.round(playerPosition.x)).padStart(3, "0") + " · Z " + String(Math.round(playerPosition.z)).padStart(3, "0");
+      }
+      if (playerDotNode) {
+        var mapX = 8 + ((playerPosition.x + 110) / 220) * 204;
+        var mapY = 14 + ((playerPosition.z + 65) / 140) * 120;
+        playerDotNode.setAttribute("cx", Math.max(8, Math.min(212, mapX)).toFixed(2));
+        playerDotNode.setAttribute("cy", Math.max(14, Math.min(138, mapY)).toFixed(2));
+      }
+    }
+
+    function setModeHint(text, locked) {
+      if (!modeHintNode) return;
+      modeHintNode.textContent = text;
+      modeHintNode.classList.toggle("is-locked", !!locked);
+    }
+
+    function setViewMode(nextMode, announce) {
+      viewMode = nextMode === "overview" ? "overview" : "walk";
+      var walkButton = document.querySelector('[data-action="walk"]');
+      var overviewButton = document.querySelector('[data-action="overview"]');
+      if (walkButton) walkButton.setAttribute("aria-pressed", viewMode === "walk" ? "true" : "false");
+      if (overviewButton) overviewButton.setAttribute("aria-pressed", viewMode === "overview" ? "true" : "false");
+      if (viewMode === "walk") {
+        orbitControls.enabled = false;
+        orbitControls.autoRotate = false;
+        camera.position.copy(playerPosition);
+        setModeHint(pointerControls.isLocked ? "First-person view · WASD / arrows to walk · Esc to release" : "Click the map to enter · WASD / arrows to walk · Esc to release", pointerControls.isLocked);
+        if (announce) showToast("First-person exploration enabled");
+      } else {
+        pointerControls.unlock();
+        orbitControls.enabled = true;
+        orbitControls.autoRotate = false;
+        destination.position.set(220, 170, 260);
+        destination.target.set(0, 0, 0);
+        setModeHint("Map overview · drag to orbit · scroll to zoom · choose First-person to walk", false);
+        if (announce) showToast("Map overview enabled");
+      }
+      updatePlayerMarker();
+    }
+
+    function enterWalkPosition(position, target) {
+      playerPosition.set(position[0], position[1] == null ? 5.6 : position[1], position[2]);
+      camera.position.copy(playerPosition);
+      camera.lookAt(target[0], 5.8, target[2]);
+      walkBounds = worldVisible ? { minX: -108, maxX: 108, minZ: -72, maxZ: 78, minY: 5.6, maxY: 5.6 } : { minX: -19, maxX: 19, minZ: -14, maxZ: 18, minY: 5.6, maxY: 5.6 };
+      updatePlayerMarker();
+    }
+
+    function updateWalking(delta) {
+      if (viewMode !== "walk" || !movement.forward && !movement.backward && !movement.left && !movement.right) return;
+      var distance = playerSpeed * delta;
+      if (movement.forward) pointerControls.moveForward(distance);
+      if (movement.backward) pointerControls.moveForward(-distance);
+      if (movement.right) pointerControls.moveRight(distance);
+      if (movement.left) pointerControls.moveRight(-distance);
+      camera.position.x = Math.max(walkBounds.minX, Math.min(walkBounds.maxX, camera.position.x));
+      camera.position.z = Math.max(walkBounds.minZ, Math.min(walkBounds.maxZ, camera.position.z));
+      camera.position.y = walkBounds.minY;
+      playerPosition.copy(camera.position);
+      updatePlayerMarker();
+    }
 
     function updateLayerVisibility() {
       Object.keys(layerGroups).forEach(function (key) { layerGroups[key].visible = !!layerState[key]; });
@@ -979,17 +1070,21 @@
       destination.position.set(config.position[0], config.position[1], config.position[2]);
       destination.target.set(config.target[0], config.target[1], config.target[2]);
       if (config.kind === "interior") {
+        pointerControls.unlock();
         world.visible = false;
         worldVisible = false;
         Object.keys(interiorGroups).forEach(function (name) { interiorGroups[name].visible = name === config.interior; });
         scene.fog.density = 0.0072;
+        if (viewMode === "walk") enterWalkPosition([0, 5.6, 17], [0, 5.6, 0]);
       } else {
         world.visible = true;
         worldVisible = true;
         Object.keys(interiorGroups).forEach(function (name) { interiorGroups[name].visible = false; });
         scene.fog.density = 0.0043;
         updateLayerVisibility();
+        if (viewMode === "walk") enterWalkPosition(config.spawn || [0, 5.6, 66], config.target);
       }
+      updatePlayerMarker();
       if (announce) showToast(config.title + " · " + config.status);
     }
 
@@ -1004,6 +1099,21 @@
     document.querySelectorAll("[data-location]").forEach(function (button) {
       button.addEventListener("click", function () { setLocation(button.getAttribute("data-location"), true); });
     });
+    var walkButton = document.querySelector('[data-action="walk"]');
+    if (walkButton) walkButton.addEventListener("click", function () { setViewMode("walk", true); });
+    var overviewButton = document.querySelector('[data-action="overview"]');
+    if (overviewButton) overviewButton.addEventListener("click", function () { setViewMode("overview", true); });
+    pointerControls.addEventListener("lock", function () {
+      setModeHint("First-person view · WASD / arrows to walk · Esc to release", true);
+      if (statusNode) statusNode.textContent = "First-person scene ready · walk freely";
+    });
+    pointerControls.addEventListener("unlock", function () {
+      movement.forward = movement.backward = movement.left = movement.right = false;
+      if (viewMode === "walk") setModeHint("Click the map to enter · WASD / arrows to walk · Esc to release", false);
+    });
+    canvas.addEventListener("click", function () {
+      if (viewMode === "walk" && !pointerControls.isLocked) pointerControls.lock();
+    });
     document.querySelectorAll("[data-layer]").forEach(function (input) {
       input.addEventListener("change", function () {
         layerState[input.getAttribute("data-layer")] = input.checked;
@@ -1012,19 +1122,23 @@
     });
     var orbitButton = document.querySelector('[data-action="orbit"]');
     if (orbitButton) orbitButton.addEventListener("click", function () {
-      controls.autoRotate = !controls.autoRotate;
-      orbitButton.setAttribute("aria-pressed", controls.autoRotate ? "true" : "false");
-      orbitButton.textContent = controls.autoRotate ? "Auto orbit" : "Manual view";
-      showToast(controls.autoRotate ? "Auto orbit resumed" : "Auto orbit paused");
+      orbitControls.autoRotate = !orbitControls.autoRotate;
+      orbitButton.setAttribute("aria-pressed", orbitControls.autoRotate ? "true" : "false");
+      orbitButton.textContent = orbitControls.autoRotate ? "Auto orbit" : "Manual view";
+      showToast(orbitControls.autoRotate ? "Auto orbit resumed" : "Auto orbit paused");
     });
     var resetButton = document.querySelector('[data-action="reset"]');
-    if (resetButton) resetButton.addEventListener("click", function () { setLocation(activeKey, true); });
+    if (resetButton) resetButton.addEventListener("click", function () {
+      setViewMode("walk", false);
+      setLocation("castle", true);
+    });
 
     var raycaster = new THREE.Raycaster();
     var pointer = new THREE.Vector2();
     var pointerDown = null;
     canvas.addEventListener("pointerdown", function (event) { pointerDown = { x: event.clientX, y: event.clientY }; });
     canvas.addEventListener("pointerup", function (event) {
+      if (viewMode === "walk") return;
       if (!pointerDown || Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y) > 6) return;
       var bounds = canvas.getBoundingClientRect();
       pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
@@ -1045,9 +1159,16 @@
     if (window.ResizeObserver) new ResizeObserver(resize).observe(viewport);
     resize();
     updateLayerVisibility();
+    setViewMode("walk", false);
     setLocation("castle", false);
 
     document.addEventListener("keydown", function (event) {
+      var movementKeys = { KeyW: "forward", ArrowUp: "forward", KeyS: "backward", ArrowDown: "backward", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+      if (viewMode === "walk" && pointerControls.isLocked && movementKeys[event.code]) {
+        movement[movementKeys[event.code]] = true;
+        event.preventDefault();
+        return;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       if (/^[1-9]$/.test(event.key)) {
         var order = ["castle", "grounds", "hogsmeade", "lake", "great-hall", "staircase", "potions", "library", "room-requirement"];
@@ -1059,24 +1180,32 @@
       if (shortcut) { event.preventDefault(); setLocation(shortcut, true); }
       if (event.key.toLowerCase() === "r") { event.preventDefault(); setLocation(activeKey, true); }
     });
+    document.addEventListener("keyup", function (event) {
+      var movementKeys = { KeyW: "forward", ArrowUp: "forward", KeyS: "backward", ArrowDown: "backward", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right" };
+      if (movementKeys[event.code]) movement[movementKeys[event.code]] = false;
+    });
 
     var clock = new THREE.Clock();
     function animate() {
-      var elapsed = clock.getElapsedTime();
+      var delta = Math.min(clock.getDelta(), 0.05);
+      var elapsed = clock.elapsedTime;
       var ease = reducedMotion ? 1 : 0.075;
-      camera.position.lerp(destination.position, ease);
-      controls.target.lerp(destination.target, ease);
+      updateWalking(delta);
+      if (viewMode === "overview") {
+        camera.position.lerp(destination.position, ease);
+        orbitControls.target.lerp(destination.target, ease);
+        orbitControls.update();
+      }
       if (!reducedMotion) {
         scene.traverse(function (object) {
           if (object.userData && object.userData.wave != null && object.isMesh) object.rotation.z = Math.sin(elapsed * 1.5 + object.userData.wave) * 0.025;
         });
       }
-      controls.update();
       renderer.render(scene, camera);
       window.requestAnimationFrame(animate);
     }
     animate();
 
-    if (statusNode) statusNode.textContent = "WebGL scene ready · drag to orbit";
+    if (statusNode) statusNode.textContent = "First-person scene ready · click to enter";
   }
 })();
