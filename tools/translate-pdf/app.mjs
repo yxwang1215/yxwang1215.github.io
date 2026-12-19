@@ -19,7 +19,7 @@ const STORE_KEY = 'yx-pdf-translate';
 
 const $ = (id) => document.getElementById(id);
 const els = {};
-for (const id of ['file', 'drop', 'filecard', 'filename', 'filemeta', 'clear', 'provider', 'providerHint',
+for (const id of ['file', 'drop', 'pick', 'filecard', 'filename', 'filemeta', 'clear', 'provider', 'providerHint',
   'keyFields', 'apiKey', 'model', 'baseField', 'baseUrl', 'rememberKey', 'targetLang', 'test', 'testResult',
   'range', 'concurrency', 'skipRefs', 'keepFurniture', 'protectImages', 'glossary', 'run', 'cancel',
   'progress', 'bar', 'stage', 'error', 'done', 'download', 'stats', 'prev', 'next', 'pageLabel',
@@ -31,13 +31,28 @@ const state = {
 };
 
 let pdfjs = null;
+let pdfjsOptions = {};
+/**
+ * pdf.js ships with the site; the CDN is only a fallback, so a blocked or
+ * slow jsdelivr cannot stop the tool from opening a file.
+ */
 const loadPdfjs = async () => {
-  if (!pdfjs) {
+  if (pdfjs) return pdfjs;
+  try {
+    pdfjs = await import('./lib/pdfjs/pdf.min.mjs');
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL('./lib/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+    pdfjsOptions = { standardFontDataUrl: new URL('./lib/pdfjs/standard_fonts/', import.meta.url).href };
+  } catch (err) {
+    console.warn('本地 pdf.js 加载失败，改用 CDN', err);
     pdfjs = await import(`${CDN}pdf.min.mjs`);
     pdfjs.GlobalWorkerOptions.workerSrc = `${CDN}pdf.worker.min.mjs`;
+    pdfjsOptions = { standardFontDataUrl: `${CDN.replace('/build/', '/')}standard_fonts/` };
   }
   return pdfjs;
 };
+
+const openDocument = (lib, bytes) =>
+  lib.getDocument({ data: bytes, isEvalSupported: false, ...pdfjsOptions }).promise;
 
 /* ------------------------------------------------------------ settings */
 
@@ -152,26 +167,39 @@ async function openFile(file) {
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { fail(new Error('请选择 PDF 文件')); return; }
   els.error.hidden = true;
   els.done.hidden = true;
+  // Show the file before any slow step, so a stalled parse never looks like
+  // a dropped file that the page simply ignored.
   state.file = file;
-  state.bytes = new Uint8Array(await file.arrayBuffer());
-  state.pages = [];
-  state.jobs = [];
-  state.outDoc = null;
-  if (state.outUrl) { URL.revokeObjectURL(state.outUrl); state.outUrl = null; }
-  els.canvasOut.getContext('2d').clearRect(0, 0, els.canvasOut.width, els.canvasOut.height);
-  els.outPlaceholder.hidden = false;
-  els.segments.innerHTML = '';
-  els.recompose.disabled = true;
-
-  const lib = await loadPdfjs();
-  state.srcDoc = await lib.getDocument({ data: state.bytes.slice(), isEvalSupported: false }).promise;
-  state.pageNo = 1;
   els.filecard.hidden = false;
   els.drop.hidden = true;
   els.filename.textContent = file.name;
-  els.filemeta.textContent = `${state.srcDoc.numPages} 页 · ${fmtSize(file.size)}`;
-  els.run.disabled = false;
-  await showPages();
+  els.filemeta.textContent = `${fmtSize(file.size)} · 正在读取…`;
+  els.run.disabled = true;
+
+  try {
+    state.bytes = new Uint8Array(await file.arrayBuffer());
+    state.pages = [];
+    state.jobs = [];
+    state.outDoc = null;
+    if (state.outUrl) { URL.revokeObjectURL(state.outUrl); state.outUrl = null; }
+    els.canvasOut.getContext('2d').clearRect(0, 0, els.canvasOut.width, els.canvasOut.height);
+    els.outPlaceholder.hidden = false;
+    els.segments.innerHTML = '';
+    els.recompose.disabled = true;
+
+    const lib = await loadPdfjs();
+    state.srcDoc = await openDocument(lib, state.bytes.slice());
+    state.pageNo = 1;
+    els.filemeta.textContent = `${state.srcDoc.numPages} 页 · ${fmtSize(file.size)}`;
+    els.run.disabled = false;
+    await showPages();
+  } catch (err) {
+    state.srcDoc = null;
+    els.filemeta.textContent = `${fmtSize(file.size)} · 打开失败`;
+    fail(err?.name === 'PasswordException'
+      ? new Error('这个 PDF 有密码保护，请先解除加密')
+      : new Error(`打不开这个 PDF：${err?.message || err}`));
+  }
 }
 
 async function renderInto(canvas, doc, pageNo) {
@@ -335,7 +363,7 @@ async function buildOutput(settings, base = 0.1) {
   els.download.textContent = `下载译文 PDF（${fmtSize(blob.size)}）`;
 
   const lib = await loadPdfjs();
-  state.outDoc = await lib.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+  state.outDoc = await openDocument(lib, bytes.slice());
   await showPages();
 }
 
@@ -380,6 +408,10 @@ restoreSettings();
 
 els.provider.addEventListener('change', () => { els.model.value = PROVIDERS[els.provider.value].model || ''; syncProvider(); });
 els.file.addEventListener('change', () => openFile(els.file.files[0]));
+const pickFile = () => els.file.click();
+els.pick.addEventListener('click', (e) => { e.stopPropagation(); pickFile(); });
+els.drop.addEventListener('click', pickFile);
+els.drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } });
 els.clear.addEventListener('click', () => {
   state.file = null; state.srcDoc = null; state.outDoc = null;
   els.drop.hidden = false; els.filecard.hidden = true; els.run.disabled = true;
@@ -430,4 +462,5 @@ for (const el of [els.targetLang, els.concurrency, els.skipRefs, els.keepFurnitu
   el.addEventListener('change', saveSettings);
 }
 
+window.addEventListener('unhandledrejection', (e) => { if (!state.busy) fail(e.reason); });
 window.addEventListener('beforeunload', (e) => { if (state.busy) { e.preventDefault(); e.returnValue = ''; } });

@@ -43,11 +43,13 @@ main{flex:1;display:grid;grid-template-columns:minmax(330px,382px) 1fr;gap:18px;
   background:var(--accent-soft);color:#5847b5;font-size:11px;font-weight:700}
 
 /* ------------------------------------------------------------ controls */
-.drop{display:grid;gap:5px;place-items:center;text-align:center;padding:26px 16px;cursor:pointer;
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.drop{display:grid;gap:7px;place-items:center;text-align:center;padding:24px 16px;cursor:pointer;
   border:1.6px dashed #d4d7e4;border-radius:var(--radius);background:#fbfbfe;transition:.15s}
 .drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
 .drop strong{font-size:13.5px}
 .drop span{color:var(--muted);font-size:12.2px}
+.drop button{margin-top:3px}
 .filecard{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:#fbfbfe}
 .filecard div{display:grid;min-width:0}
 .filecard strong{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

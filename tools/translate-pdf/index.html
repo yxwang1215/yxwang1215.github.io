@@ -30,11 +30,12 @@
   <aside class="panel setup">
     <section class="step">
       <h2><span>1</span>选择 PDF</h2>
-      <label class="drop" id="drop">
-        <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+      <input type="file" id="file" accept="application/pdf,.pdf" class="sr-only">
+      <div class="drop" id="drop" role="button" tabindex="0" aria-controls="file">
         <strong>把英文论文拖到这里</strong>
-        <span>或点击选择文件 · 单个 PDF，建议 50 MB 以内</span>
-      </label>
+        <span>单个 PDF，建议 50 MB 以内</span>
+        <button type="button" class="ghost" id="pick">选择文件</button>
+      </div>
       <div class="filecard" id="filecard" hidden>
         <div>
           <strong id="filename">—</strong>

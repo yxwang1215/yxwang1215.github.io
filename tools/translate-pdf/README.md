@@ -23,7 +23,8 @@
 ## 子目录
 
 - `assets/` — 中文字体（Noto Sans SC 子集，gzip）及其 SIL OFL 许可证。
-- `lib/` — 第三方运行时：`fontkit.umd.min.js`（pdf-lib 嵌入字体用）与 `hb-subset.wasm`
+- `lib/` — 第三方运行时：`pdfjs/`（pdf.js 4.10.38 及其 worker、标准字体，自托管，
+  jsdelivr 仅作兜底）、`fontkit.umd.min.js`（pdf-lib 嵌入字体用）与 `hb-subset.wasm`
   （字体子集化）。目录不叫 `vendor`，因为 `_config.yml` 的 `exclude` 含该名字。
 
 ## 实现要点
@@ -35,6 +36,8 @@
 - **字体**：pdf-lib 自带的子集化会打碎这套 CJK 字体的字形，因此改用 harfbuzz 先做子集，
   再以 `subset: false` 嵌入；导出的 PDF 通常只增加几十 KB。
 - **保守跳过**：文字压在图片或渐变背景上时（取样发现区域不平整）保留原文，不做覆盖。
+- **不依赖 CDN**：pdf.js 自托管，最初从 jsdelivr 动态加载，在访问不到该 CDN 的网络里
+  选完文件会毫无反应；打开文件的整段流程也都有错误提示，不再静默失败。
 
 ## 测试
 
