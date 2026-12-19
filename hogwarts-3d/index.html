@@ -1,0 +1,121 @@
+---
+layout: null
+permalink: /hogwarts-3d/
+sitemap: true
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071016">
+  <meta name="description" content="An unofficial, procedural 3D reconstruction of Hogwarts, its grounds, Hogsmeade, and selected interior rooms.">
+  <title>Hogwarts 3D · The Unmapped World</title>
+  <link rel="stylesheet" href="/assets/css/hogwarts-3d.css?v=20261220-h3d-v1">
+
+</head>
+<body class="h3d-body">
+  <a class="h3d-skip" href="#h3d-stage">Skip to the 3D model</a>
+  <div class="h3d-shell">
+    <header class="h3d-header">
+      <a class="h3d-mark" href="/">YXW · Personal site</a>
+      <div class="h3d-header-title">
+        <span>An unofficial fan reconstruction</span>
+        <h1>Hogwarts <em>3D</em></h1>
+      </div>
+      <nav aria-label="Hogwarts project navigation">
+        <a href="/hogwarts/atlas/">2D Atlas</a>
+        <a href="/">Home</a>
+      </nav>
+    </header>
+
+    <main class="h3d-main">
+      <aside class="h3d-rail" aria-label="3D scene navigation">
+        <p class="h3d-eyebrow">The Unmapped World · 01–09</p>
+        <h2>Walk the whole school.</h2>
+        <p class="h3d-rail-lede">A consistent 3D companion to the original Hogwarts atlas. Choose a place, then orbit, zoom and inspect the architecture that connects the map.</p>
+
+        <section class="h3d-location-group" aria-labelledby="h3d-world-heading">
+          <h3 id="h3d-world-heading">World &amp; village</h3>
+          <div class="h3d-location-list">
+            <button class="h3d-location" type="button" data-location="castle" aria-pressed="true"><span class="h3d-location-index">01</span><span class="h3d-location-copy"><span class="h3d-location-name">Hogwarts Castle</span><span class="h3d-location-note">Keep, towers &amp; bridge</span></span></button>
+            <button class="h3d-location" type="button" data-location="grounds" aria-pressed="false"><span class="h3d-location-index">02</span><span class="h3d-location-copy"><span class="h3d-location-name">The Grounds</span><span class="h3d-location-note">Lake, forest &amp; pitch</span></span></button>
+            <button class="h3d-location" type="button" data-location="hogsmeade" aria-pressed="false"><span class="h3d-location-index">03</span><span class="h3d-location-copy"><span class="h3d-location-name">Hogsmeade</span><span class="h3d-location-note">High street &amp; shops</span></span></button>
+            <button class="h3d-location" type="button" data-location="lake" aria-pressed="false"><span class="h3d-location-index">04</span><span class="h3d-location-copy"><span class="h3d-location-name">Black Lake</span><span class="h3d-location-note">Boathouse &amp; old pier</span></span></button>
+          </div>
+        </section>
+
+        <section class="h3d-location-group" aria-labelledby="h3d-interior-heading">
+          <h3 id="h3d-interior-heading">Castle interiors</h3>
+          <div class="h3d-location-list">
+            <button class="h3d-location" type="button" data-location="great-hall" aria-pressed="false"><span class="h3d-location-index">05</span><span class="h3d-location-copy"><span class="h3d-location-name">Great Hall</span><span class="h3d-location-note">Candles, tables &amp; banners</span></span></button>
+            <button class="h3d-location" type="button" data-location="staircase" aria-pressed="false"><span class="h3d-location-index">06</span><span class="h3d-location-copy"><span class="h3d-location-name">Grand Staircase</span><span class="h3d-location-note">Landings &amp; portraits</span></span></button>
+            <button class="h3d-location" type="button" data-location="potions" aria-pressed="false"><span class="h3d-location-index">07</span><span class="h3d-location-copy"><span class="h3d-location-name">Potions Classroom</span><span class="h3d-location-note">Dungeons &amp; cauldrons</span></span></button>
+            <button class="h3d-location" type="button" data-location="library" aria-pressed="false"><span class="h3d-location-index">08</span><span class="h3d-location-copy"><span class="h3d-location-name">Hogwarts Library</span><span class="h3d-location-note">Shelves, ladders &amp; desks</span></span></button>
+            <button class="h3d-location" type="button" data-location="room-requirement" aria-pressed="false"><span class="h3d-location-index">09</span><span class="h3d-location-copy"><span class="h3d-location-name">Room of Requirement</span><span class="h3d-location-note">Hidden objects &amp; tapestries</span></span></button>
+          </div>
+        </section>
+
+        <p class="h3d-rail-foot"><strong>Navigation</strong><br>Drag to orbit · wheel to zoom · click a structure to select its region · <kbd>R</kbd> resets the view.</p>
+      </aside>
+
+      <section class="h3d-view" aria-labelledby="h3d-location-title">
+        <div class="h3d-toolbar">
+          <div class="h3d-toolbar-status" data-state="ready"><span id="h3d-status">Procedural scene ready · dusk study</span></div>
+          <div class="h3d-toolbar-actions">
+            <button class="h3d-tool-button" type="button" data-action="reset">Reset view</button>
+            <button class="h3d-tool-button" type="button" data-action="orbit" aria-pressed="true">Auto orbit</button>
+          </div>
+        </div>
+        <div class="h3d-viewport" id="h3d-stage">
+          <canvas id="h3d-canvas" tabindex="0" role="img" aria-label="Interactive 3D reconstruction of Hogwarts" aria-describedby="h3d-help"></canvas>
+          <svg class="h3d-fallback" viewBox="0 0 900 590" role="img" aria-label="Illustrated fallback view of Hogwarts castle, village and lake">
+            <rect class="h3d-fallback-sky" x="0" y="0" width="900" height="590"/>
+            <path class="h3d-fallback-mountain" d="M0 280 155 145l102 96 109-134 140 132 104-101 290 191v261H0Z"/>
+            <path class="h3d-fallback-lake" d="M0 389c155-47 250 23 382-5 128-27 197-17 323 18 96 26 154 13 195-5v193H0Z"/>
+            <g class="h3d-fallback-forest"><path d="m65 355 38-111 38 111Zm32-20 28-83 27 83Zm-82 42 52-145 52 145Zm650 22 39-128 42 128Zm38-3 49-163 49 163Zm50-6 33-121 37 121Z"/></g>
+            <g class="h3d-fallback-keep"><rect x="337" y="176" width="228" height="188" rx="3"/><rect x="294" y="236" width="65" height="128"/><rect x="554" y="214" width="73" height="150"/><rect x="388" y="131" width="50" height="233"/><rect x="483" y="112" width="54" height="252"/></g>
+            <g class="h3d-fallback-roof"><path d="m370 130 42-76 42 76Zm91-15 46-100 46 100Zm100 96 43-78 43 78Zm-253 27 34-65 34 65Z"/></g>
+            <g class="h3d-fallback-window"><rect x="405" y="166" width="12" height="25"/><rect x="496" y="144" width="12" height="25"/><rect x="351" y="264" width="11" height="20"/><rect x="577" y="247" width="11" height="21"/><rect x="444" y="204" width="12" height="25"/><rect x="524" y="211" width="11" height="25"/></g>
+            <g class="h3d-fallback-village"><path d="M635 340h71l-8-51h-55Z"/><path d="M718 344h78l-11-61h-52Z"/><path d="M796 353h65l-10-57h-45Z"/><path d="M615 342h260"/></g>
+            <text class="h3d-fallback-copy" x="450" y="50" text-anchor="middle">HOGWARTS · 3D RECONSTRUCTION</text>
+            <text class="h3d-fallback-note" x="450" y="526" text-anchor="middle">WebGL is unavailable. The atlas remains available in 2D.</text>
+          </svg>
+          <div class="h3d-hud" aria-hidden="true"><span class="h3d-hud-mark">✣</span><span id="h3d-hud-label">Hogwarts Castle</span></div>
+          <div class="h3d-compass" aria-hidden="true"><span>N</span></div>
+          <p class="h3d-toast" id="h3d-toast" role="status" aria-live="polite"></p>
+        </div>
+        <p class="h3d-fallback-hint">The interactive 3D model needs WebGL. You can still read the atlas and enter the original 2D scenes.</p>
+        <div class="h3d-caption">
+          <div>
+            <h2 id="h3d-location-title">Hogwarts Castle</h2>
+            <p id="h3d-location-description">The ancient keep gathers its towers around a candlelit courtyard. This procedural reconstruction keeps the same regions and scene names as the original atlas while making the connecting architecture visible.</p>
+          </div>
+          <div class="h3d-caption-meta">
+            <span id="h3d-location-source">Atlas source · /hogwarts/castle/keep/</span>
+            <div class="h3d-layers" aria-label="Toggle scene layers">
+              <label class="h3d-layer"><input type="checkbox" data-layer="castle" checked> Castle</label>
+              <label class="h3d-layer"><input type="checkbox" data-layer="grounds" checked> Grounds</label>
+              <label class="h3d-layer"><input type="checkbox" data-layer="hogsmeade" checked> Hogsmeade</label>
+            </div>
+          </div>
+        </div>
+        <p id="h3d-help" hidden>Drag to orbit around the model. Use the location list to move between the grounds and interior rooms.</p>
+      </section>
+    </main>
+
+    <section class="h3d-ledger" aria-label="3D reconstruction notes">
+      <article><span>01 / THE KEEP</span><h3>Castle, towers, bridge</h3><p>Central keep, Great Hall wing, battlements, turrets, courtyard, stone approach and the bridge above the ravine.</p><a href="/hogwarts/atlas/">Compare the atlas ↗</a></article>
+      <article><span>02 / SURROUNDINGS</span><h3>Lake, forest, grounds</h3><p>Black Lake, boathouse, pier, greenhouses, Hagrid's hut, Forbidden Forest edge and a compact Quidditch pitch.</p><a href="/hogwarts/grounds/black-lake/moonlit-shore/">Visit the lake scene ↗</a></article>
+      <article><span>03 / VILLAGE</span><h3>Hogsmeade high street</h3><p>A consistent village block with crooked timber houses, warm shop windows and the Three Broomsticks, Honeydukes and Hogs Head landmarks.</p><a href="/hogwarts/hogsmeade/high-street/">Visit Hogsmeade ↗</a></article>
+      <article><span>04 / INTERIORS</span><h3>Rooms with a point of view</h3><p>Great Hall, Grand Staircase, Potions Classroom and Library are modeled as navigable architectural studies with props and light.</p><a href="/hogwarts/castle/keep/ground-floor/great-hall/">Read the room notes ↗</a></article>
+    </section>
+
+    <footer class="h3d-footer">
+      <span>Unofficial fan-made reconstruction · procedural geometry · no official assets</span>
+      <span><a href="/hogwarts/atlas/">Return to the Marauder's Atlas</a> · <a href="/">Back to Yuxuan's homepage</a></span>
+    </footer>
+  </div>
+  <script src="/assets/js/hogwarts-3d.js?v=20261220-h3d-v1" defer></script>
+</body>
+</html>

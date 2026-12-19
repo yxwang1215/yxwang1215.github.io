@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="820" viewBox="0 0 1400 820" role="img" aria-labelledby="title desc">
+  <title id="title">Procedural 3D reconstruction of Hogwarts at dusk</title>
+  <desc id="desc">A dark blue mountain valley with a detailed castle, village lights and a lake.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#07151d"/><stop offset=".6" stop-color="#18353d"/><stop offset="1" stop-color="#0e1719"/></linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1b5664"/><stop offset="1" stop-color="#07151f"/></linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a7aaa0"/><stop offset="1" stop-color="#525f5d"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="8" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <rect width="1400" height="820" fill="url(#sky)"/>
+  <circle cx="1098" cy="140" r="80" fill="#d9d8b2" opacity=".18" filter="url(#soft)"/>
+  <circle cx="1098" cy="140" r="45" fill="#dddbb7" opacity=".75"/>
+  <path d="M0 432 185 254l148 123 188-202 208 183 139-133 179 134 153-126 200 185v402H0Z" fill="#233d42"/>
+  <path d="M0 542c185-81 330-34 513-12 174 20 293-7 439-51 177-52 304-32 448 24v317H0Z" fill="url(#lake)"/>
+  <path d="M0 628c228-51 389 13 604-6 191-17 384-69 796-15" fill="none" stroke="#7fb4ba" stroke-width="4" opacity=".32"/>
+  <g fill="#142821" opacity=".95">
+    <path d="m80 534 58-190 59 190Z"/><path d="m183 545 44-151 48 151Z"/><path d="m281 552 62-210 61 210Z"/>
+    <path d="m1066 558 57-190 62 190Z"/><path d="m1174 570 45-154 49 154Z"/><path d="m1268 568 59-210 60 210Z"/>
+  </g>
+  <g transform="translate(472 178)" stroke="#323f3f" stroke-width="4" stroke-linejoin="round">
+    <path d="M44 198h285l-13 155H44Z" fill="url(#stone)"/>
+    <path d="M0 249h92v104H0Zm343-24h91v128h-91ZM130 182h63v171h-63Zm104-31h66v202h-66Z" fill="url(#stone)"/>
+    <path d="m121 183 40-89 42 89Zm97-31 45-115 47 115Zm117 74 50-99 49 99ZM6 250l42-79 43 79Z" fill="#192b31"/>
+    <path d="M43 220h286M0 272h434" fill="none" stroke="#c7b47b" opacity=".55"/>
+    <g fill="#e3b95e" stroke="none" filter="url(#glow)">
+      <rect x="71" y="235" width="15" height="29"/><rect x="112" y="235" width="15" height="29"/><rect x="154" y="235" width="15" height="29"/><rect x="264" y="207" width="15" height="31"/><rect x="312" y="197" width="15" height="31"/><rect x="370" y="245" width="15" height="28"/><rect x="24" y="262" width="15" height="26"/>
+    </g>
+    <g fill="#53615e" stroke="#c4b27a" stroke-width="2"><path d="M140 354h110v-55H140Z"/><path d="M162 299h65l-32-42Z"/></g>
+  </g>
+  <g transform="translate(1005 452)" fill="#5e554b" stroke="#c7aa70" stroke-width="2">
+    <path d="M0 111h94V28H10Z"/><path d="m8 29 38-41 42 41Z"/><path d="M118 111h105V15h-91Z"/><path d="m126 16 42-52 47 52Z"/><path d="M252 111h89V34h-73Z"/><path d="m264 35 33-41 40 41Z"/>
+  </g>
+  <g fill="#e7b965" opacity=".96" filter="url(#glow)"><circle cx="1053" cy="507" r="6"/><circle cx="1099" cy="507" r="6"/><circle cx="1152" cy="484" r="6"/><circle cx="1201" cy="484" r="6"/><circle cx="1280" cy="513" r="6"/><circle cx="1317" cy="513" r="6"/></g>
+  <path d="M381 603c149-77 341-71 501-27" fill="none" stroke="#bea16b" stroke-width="8" opacity=".65"/>
+  <text x="72" y="94" fill="#e1ce92" font-family="Georgia,serif" font-size="22" letter-spacing="8">HOGWARTS · THE UNMAPPED WORLD</text>
+  <text x="72" y="131" fill="#9eaaa4" font-family="ui-monospace,monospace" font-size="13" letter-spacing="4">PROCEDURAL 3D RECONSTRUCTION / DUSK STUDY</text>
+  <text x="72" y="752" fill="#e1ce92" font-family="Georgia,serif" font-size="19" letter-spacing="3">CASTLE · GROUNDS · HOGSMEADE · INTERIORS</text>
+</svg>

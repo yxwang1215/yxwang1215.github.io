@@ -1,0 +1,35 @@
+.home-hogwarts-3d {
+  display: grid;
+  grid-template-columns: minmax(230px, .78fr) minmax(0, 1.22fr);
+  gap: 25px;
+  align-items: stretch;
+  width: 100%;
+  margin: 30px 0 35px;
+  padding: 22px 0 25px;
+  border-top: 1px solid #ece5e5;
+  border-bottom: 1px solid #ece5e5;
+}
+.home-hogwarts-3d__copy { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.home-hogwarts-3d__eyebrow { margin: 0 0 15px; color: #8a6670; font: 600 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
+.home-hogwarts-3d__eyebrow span { color: #b68b50; font-size: 19px; vertical-align: -2px; }
+.home-hogwarts-3d h2 { max-width: 12ch; margin: 0; padding: 0; border: 0; color: #32333b; font: 400 clamp(30px, 3.5vw, 43px)/1.06 Georgia, "Times New Roman", serif; letter-spacing: -.045em; }
+.home-hogwarts-3d h2::before, .home-hogwarts-3d h2::after { display: none; content: none; }
+.home-hogwarts-3d h2 em { color: #9c5d6b; font-weight: 400; }
+.home-hogwarts-3d__lede { max-width: 39ch; margin: 17px 0 22px; color: #696872; font-size: 13px; line-height: 1.75; }
+.home-hogwarts-3d__links { display: flex; flex-wrap: wrap; gap: 13px 20px; align-items: center; }
+.home-hogwarts-3d__links a { color: #7d4d5a; font-size: 12px; font-weight: 700; text-decoration: none; }
+.home-hogwarts-3d__links a:hover { color: #a03f56; text-decoration: underline; text-underline-offset: 3px; }
+.home-hogwarts-3d__links a:first-child { display: inline-flex; gap: 10px; align-items: center; padding-bottom: 4px; border-bottom: 1px solid #d6aeb4; }
+.home-hogwarts-3d__links a:first-child span { font-size: 18px; transition: transform 160ms ease; }
+.home-hogwarts-3d__links a:first-child:hover span { transform: translate(2px, -2px); }
+.home-hogwarts-3d__media { position: relative; display: block; min-width: 0; overflow: hidden; border: 1px solid #e5dadd; border-radius: 8px; background: #0b171b; box-shadow: 0 10px 30px rgba(72, 41, 48, .08); }
+.home-hogwarts-3d__media img { display: block; width: 100%; height: 100%; min-height: 210px; margin: 0; object-fit: cover; transition: transform 420ms ease; }
+.home-hogwarts-3d__media:hover img { transform: scale(1.025); }
+.home-hogwarts-3d__media-label { position: absolute; right: 13px; bottom: 11px; padding: 5px 8px; border: 1px solid rgba(228, 202, 140, .4); border-radius: 4px; color: #f5d690; background: rgba(7, 13, 17, .72); font: 600 10px/1.2 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .05em; text-transform: uppercase; }
+@media (max-width: 680px) {
+  .home-hogwarts-3d { grid-template-columns: 1fr; gap: 19px; margin-top: 24px; padding: 20px 0 23px; }
+  .home-hogwarts-3d h2 { max-width: 14ch; font-size: 35px; }
+  .home-hogwarts-3d__lede { max-width: none; margin: 13px 0 17px; }
+  .home-hogwarts-3d__media img { min-height: 180px; }
+}
+@media (prefers-reduced-motion: reduce) { .home-hogwarts-3d__media img, .home-hogwarts-3d__links a:first-child span { transition: none; } }
