@@ -651,6 +651,145 @@
       interiorGroups["room-requirement"] = group;
     }
 
+    function createHeadmasterOffice() {
+      var group = new THREE.Group();
+      group.name = "Headmaster's Office interior";
+      roomShell(group, 36, 30, 17, materials.stoneDark);
+      box(28, 0.42, 23, materials.wood, group, [0, 0.55, 2], { name: "office parquet floor" });
+      box(12, 1.1, 5.2, materials.wood, group, [0, 4.2, 4], { name: "headmaster's desk" });
+      box(1.6, 3.4, 1.6, materials.wood, group, [-4.9, 2, 4], { name: "desk chair" });
+      box(1.6, 3.4, 1.6, materials.wood, group, [4.9, 2, 4], { name: "desk chair" });
+      for (var shelf = -13; shelf <= 13; shelf += 6.5) {
+        box(4.8, 11.5, 0.85, materials.wood, group, [shelf, 6.1, -13.9], { name: "office bookshelf" });
+        for (var book = 0; book < 15; book++) box(0.45, 1.8 + (book % 2) * 0.2, 0.62, makeMaterial([palette.red, palette.blue, palette.green, palette.gold][book % 4]), group, [shelf - 1.7 + (book % 5) * 0.82, 2.1 + Math.floor(book / 5) * 2.8, -14.38], { name: "office book" });
+      }
+      cylinder(1.9, 2.2, 0.8, 16, materials.stoneLight, group, [0, 1.5, -3], { name: "Pensieve" });
+      mesh(new THREE.SphereGeometry(1.65, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), makeMaterial(0x5b8a88, { emissive: 0x1a4745, emissiveIntensity: 0.8, transparent: true, opacity: 0.8 }), group, [0, 1.95, -3], { name: "Pensieve memory surface", castShadow: false });
+      for (var portrait = -10; portrait <= 10; portrait += 5) {
+        box(3.5, 4.2, 0.22, materials.wood, group, [portrait, 9.2, 14.75], { name: "headmaster portrait frame" });
+        box(2.8, 3.5, 0.08, makeMaterial([palette.red, palette.blue, palette.green][(portrait + 10) / 5 % 3]), group, [portrait, 9.2, 14.6], { name: "headmaster portrait" });
+      }
+      addInteriorLantern(group, -15, 11, 8, 0.8);
+      addInteriorLantern(group, 15, 11, 8, 0.8);
+      var label = makeLabel("HEADMASTER'S OFFICE", palette.gold, 19, 3.2);
+      label.position.set(0, 20, -15.7);
+      group.add(label);
+      interiorRoot.add(group);
+      interiorGroups.headmaster = group;
+    }
+
+    function createCommonRoom() {
+      var group = new THREE.Group();
+      group.name = "Gryffindor Common Room interior";
+      roomShell(group, 44, 32, 17, materials.stoneDark);
+      box(36, 0.42, 25, materials.paper, group, [0, 0.55, 2], { name: "common room rug" });
+      box(13, 10, 1.1, materials.stoneLight, group, [0, 5.2, -15.4], { name: "common room fireplace" });
+      box(9, 6.5, 0.55, materials.iron, group, [0, 3.2, -14.8], { name: "fireplace opening" });
+      for (var flame = 0; flame < 7; flame++) cone(0.32 + (flame % 2) * 0.12, 1.2 + (flame % 3) * 0.35, 7, materials.candle, group, [-2.8 + flame * 0.9, 3.1 + (flame % 2) * 0.3, -14.55], { castShadow: false });
+      var sofaPositions = [[-12, 3, -3, 0.1], [12, 3, -3, -0.1], [-8, 3, 10, Math.PI / 2], [8, 3, 10, -Math.PI / 2]];
+      sofaPositions.forEach(function (item) {
+        box(8, 1.9, 3.2, materials.red, group, [item[0], item[1], item[2]], { name: "common room sofa", rotation: [0, item[3], 0] });
+        box(8, 2.5, 0.55, materials.red, group, [item[0], item[1] + 1.35, item[2] + (item[3] ? 0 : -1.1)], { name: "sofa back", rotation: [0, item[3], 0] });
+      });
+      box(10, 0.55, 5.5, materials.wood, group, [0, 2.2, 2], { name: "common room table" });
+      for (var banner = -1; banner <= 1; banner++) {
+        mesh(new THREE.PlaneGeometry(4.2, 9), makeMaterial(banner === 0 ? palette.red : palette.gold, { side: THREE.DoubleSide }), group, [banner * 9, 11, 14.55], { name: "Gryffindor banner", castShadow: false });
+      }
+      addInteriorLantern(group, -18, 12, -9, 1.1);
+      addInteriorLantern(group, 18, 12, -9, 1.1);
+      var label = makeLabel("GRYFFINDOR COMMON ROOM", palette.gold, 20, 3.2);
+      label.position.set(0, 20, -16.5);
+      group.add(label);
+      interiorRoot.add(group);
+      interiorGroups["common-room"] = group;
+    }
+
+    function createAstronomyTower() {
+      var group = new THREE.Group();
+      group.name = "Astronomy Tower interior";
+      cylinder(15, 15, 0.55, 24, materials.stoneDark, group, [0, 0.3, 0], { name: "astronomy tower floor" });
+      cylinder(15.2, 15.2, 1.1, 24, materials.stoneLight, group, [0, 1.05, 0], { name: "astronomy tower parapet base" });
+      var parapet = new THREE.Mesh(new THREE.TorusGeometry(15.15, 0.55, 8, 32), materials.stoneLight);
+      parapet.rotation.x = Math.PI / 2;
+      parapet.position.y = 3.5;
+      parapet.castShadow = true;
+      group.add(parapet);
+      for (var block = 0; block < 20; block++) {
+        var angle = block / 20 * Math.PI * 2;
+        box(1.4, 2.1, 1.6, materials.stoneLight, group, [Math.cos(angle) * 15, 3.4, Math.sin(angle) * 15], { rotation: [0, -angle, 0], name: "tower crenellation" });
+      }
+      cylinder(0.25, 0.25, 8, 8, materials.iron, group, [0, 4.5, 0], { name: "telescope tripod" });
+      cylinder(0.65, 0.65, 8, 12, materials.iron, group, [0, 8, 0], { rotation: [0, 0, -0.25], name: "astronomical telescope" });
+      cylinder(0.82, 0.82, 0.18, 12, materials.stoneLight, group, [0, 4.2, 0], { name: "star chart table" });
+      for (var starMap = 0; starMap < 12; starMap++) {
+        var angleMap = starMap / 12 * Math.PI * 2;
+        cylinder(0.11, 0.11, 0.2, 8, materials.candle, group, [Math.cos(angleMap) * 4.2, 4.45, Math.sin(angleMap) * 4.2], { castShadow: false });
+      }
+      var label = makeLabel("ASTRONOMY TOWER", palette.gold, 16, 3.2);
+      label.position.set(0, 11, -13.8);
+      group.add(label);
+      interiorRoot.add(group);
+      interiorGroups.astronomy = group;
+    }
+
+    function createOwlery() {
+      var group = new THREE.Group();
+      group.name = "Owlery interior";
+      cylinder(13, 13, 0.55, 20, materials.stoneDark, group, [0, 0.3, 0], { name: "owlery floor" });
+      for (var column = 0; column < 12; column++) {
+        var angle = column / 12 * Math.PI * 2;
+        var cx = Math.cos(angle) * 11.8;
+        var cz = Math.sin(angle) * 11.8;
+        cylinder(0.45, 0.55, 12, 8, materials.stone, group, [cx, 6, cz], { name: "owlery column" });
+        box(3.2, 2.5, 2.4, materials.wood, group, [cx * 0.84, 9 + (column % 2) * 2, cz * 0.84], { name: "nesting box" });
+      }
+      for (var perch = 0; perch < 5; perch++) {
+        var perchAngle = perch / 5 * Math.PI * 2;
+        cylinder(0.2, 0.2, 15, 8, materials.wood, group, [Math.cos(perchAngle) * 7.5, 3.6 + perch * 1.1, Math.sin(perchAngle) * 7.5], { rotation: [0, 0, Math.PI / 2], name: "owl perch" });
+      }
+      for (var nest = 0; nest < 9; nest++) {
+        var nestAngle = nest / 9 * Math.PI * 2;
+        cylinder(0.7, 0.85, 0.75, 10, materials.paper, group, [Math.cos(nestAngle) * 7.5, 4 + (nest % 3) * 2.1, Math.sin(nestAngle) * 7.5], { name: "owl nest" });
+      }
+      var label = makeLabel("THE OWLERY", palette.gold, 13, 3.2);
+      label.position.set(0, 15, -11.5);
+      group.add(label);
+      interiorRoot.add(group);
+      interiorGroups.owlery = group;
+    }
+
+    function createKitchens() {
+      var group = new THREE.Group();
+      group.name = "House-elf kitchens interior";
+      roomShell(group, 42, 30, 14, materials.stoneDark);
+      box(34, 0.42, 24, materials.stoneLight, group, [0, 0.55, 2], { name: "kitchen flagstone floor" });
+      for (var table = -1; table <= 1; table++) {
+        var tx = table * 13;
+        box(9, 1.05, 19, materials.wood, group, [tx, 3.3, 2], { name: "kitchen prep table" });
+        for (var plate = -7; plate <= 7; plate += 3.5) cylinder(0.58, 0.58, 0.08, 16, materials.paper, group, [tx + 1.8, 3.9, plate + 2], { name: "plate" });
+      }
+      for (var oven = -1; oven <= 1; oven++) {
+        var ox = oven * 12;
+        box(7, 7.2, 2.1, materials.iron, group, [ox, 4.1, -12.8], { name: "copper oven" });
+        box(4.2, 3.4, 0.25, materials.wood, group, [ox, 3.8, -11.65], { name: "oven mouth" });
+        cylinder(1.3, 1.6, 1.5, 12, materials.iron, group, [ox, 9, -12], { name: "hanging copper pot" });
+      }
+      for (var pot = 0; pot < 8; pot++) {
+        var potX = -16 + (pot % 4) * 10.5;
+        var potZ = 9 + Math.floor(pot / 4) * 5;
+        cylinder(0.7, 0.95, 1.2, 12, materials.iron, group, [potX, 4.4, potZ], { name: "copper pot" });
+      }
+      box(14, 7.2, 0.3, materials.wood, group, [0, 8, 14.7], { name: "fruit portrait panel" });
+      for (var fruit = -5; fruit <= 5; fruit += 2.5) cylinder(0.35, 0.35, 0.22, 10, makeMaterial([palette.red, palette.gold, palette.green][(fruit + 5) % 3]), group, [fruit, 8.2, 14.35], { rotation: [Math.PI / 2, 0, 0], name: "painted fruit" });
+      addInteriorLantern(group, -18, 9, -8, 0.8);
+      addInteriorLantern(group, 18, 9, -8, 0.8);
+      var label = makeLabel("HOUSE-ELF KITCHENS", palette.gold, 19, 3.2);
+      label.position.set(0, 17, -15.7);
+      group.add(label);
+      interiorRoot.add(group);
+      interiorGroups.kitchens = group;
+    }
+
     createCastle();
     createTerrain();
     createHogsmeade();
@@ -659,6 +798,11 @@
     createPotions();
     createLibrary();
     createRoomOfRequirement();
+    createHeadmasterOffice();
+    createCommonRoom();
+    createAstronomyTower();
+    createOwlery();
+    createKitchens();
 
     var stars = createStars();
     scene.add(stars);
@@ -766,6 +910,46 @@
         status: "Castle interior · Room of Requirement",
         hud: "Room of Requirement",
         position: [0, 13, 37], target: [0, 8, 1], interior: "room-requirement", kind: "interior"
+      },
+      headmaster: {
+        title: "Headmaster's Office",
+        description: "A circular-feeling office study with a working desk, headmaster portraits, shelves of books and a softly lit Pensieve.",
+        source: "Atlas source · /hogwarts/castle/upper-keep/headmasters-office/",
+        status: "Castle interior · Headmaster's Office",
+        hud: "Headmaster's Office",
+        position: [0, 12, 34], target: [0, 7, 1], interior: "headmaster", kind: "interior"
+      },
+      "common-room": {
+        title: "Gryffindor Common Room",
+        description: "A warm common room study with a stone fireplace, house banners, sofas, table and clustered candlelight.",
+        source: "Atlas source · /hogwarts/castle/residences/gryffindor-common-room/",
+        status: "Castle interior · Gryffindor Common Room",
+        hud: "Gryffindor Common Room",
+        position: [0, 12, 35], target: [0, 7, 1], interior: "common-room", kind: "interior"
+      },
+      astronomy: {
+        title: "Astronomy Tower",
+        description: "An open stone parapet, telescope, star-chart table and low lanterns turn the tower into a room with the sky as its ceiling.",
+        source: "Atlas source · /hogwarts/castle/upper-keep/astronomy-tower/",
+        status: "Castle interior · Astronomy Tower",
+        hud: "Astronomy Tower",
+        position: [0, 17, 36], target: [0, 5, 0], interior: "astronomy", kind: "interior"
+      },
+      owlery: {
+        title: "The Owlery",
+        description: "A circular tower with nesting boxes, tall columns and wooden perches leaves the top of the room open to the night.",
+        source: "Atlas source · /hogwarts/castle/upper-keep/owlery/",
+        status: "Castle interior · The Owlery",
+        hud: "The Owlery",
+        position: [0, 13, 35], target: [0, 7, 0], interior: "owlery", kind: "interior"
+      },
+      kitchens: {
+        title: "House-Elf Kitchens",
+        description: "Prep tables, ovens, hanging copper pots, plates and a fruit-painted panel translate the basement kitchen route into a complete working room.",
+        source: "Atlas source · /hogwarts/castle/keep/ground-floor/house-elf-kitchens/",
+        status: "Castle interior · House-Elf Kitchens",
+        hud: "House-Elf Kitchens",
+        position: [0, 10, 34], target: [0, 6, 0], interior: "kitchens", kind: "interior"
       }
     };
 
@@ -870,6 +1054,9 @@
         var key = order[Number(event.key) - 1];
         if (key) { event.preventDefault(); setLocation(key, true); }
       }
+      var extraShortcuts = { "0": "headmaster", g: "common-room", t: "astronomy", o: "owlery", k: "kitchens" };
+      var shortcut = extraShortcuts[event.key.toLowerCase()];
+      if (shortcut) { event.preventDefault(); setLocation(shortcut, true); }
       if (event.key.toLowerCase() === "r") { event.preventDefault(); setLocation(activeKey, true); }
     });
 
