@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const tools = [
+    {id:'translate',title:'论文翻译',detail:'英文 PDF 原位转中文，图表公式不变',href:'/tools/translate-pdf/',icon:'translate'},
     {id:'scan',title:'扫描增强',detail:'净白、锐化、裁剪与多格式导出',href:'/tools/#image',icon:'scan'},
     {id:'compress',title:'文件压缩',detail:'图片与 PDF 的原文件压缩',href:'/tools/#image/compress',icon:'compress'},
     {id:'png',title:'PNG 转 PDF',detail:'PNG 批量排序、无损像素导出',href:'/tools/#image/png-to-pdf',icon:'image'},
@@ -19,6 +20,7 @@
     merge:'M4 3h5v8H4zm11 0h5v8h-5zM6 14v3h12v-3M12 17v5',
     split:'M4 3h16v5H4zm0 13h5v5H4zm11 0h5v5h-5zM12 8v4m-6 4v-4h12v4',
     extract:'M14 3H5v18h14V8l-5-5Zm0 0v5h5M9 13h6m-6 4h4',
+    translate:'M4 5h9M8.5 3v2m0 0c0 4.5-2 7.5-5 9m1.5-4c1 2.5 2.8 4.2 5 5M13 20l4-9 4 9m-6.6-2.4h5.2',
     grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z'
   };
   const el = (tag,cls,text) => {const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;};
