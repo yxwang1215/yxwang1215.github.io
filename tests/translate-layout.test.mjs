@@ -37,7 +37,7 @@ test('layout reports a collision instead of silently placing text over the next 
     () => 10,
     { maxBottom: 90, minScale: 0.46 }
   );
-  assert.ok(fit.overflow > 0 || fit.lines.length > 1, 'the caller must have a signal that this one-line box is unsafe');
+  assert.ok(fit.overflow > 0, 'the caller must have a signal that this one-line box is unsafe');
 });
 
 test('short blocks inherit the page column width from extraction', () => {
