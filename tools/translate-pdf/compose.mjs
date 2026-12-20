@@ -8,7 +8,7 @@
  * re-inserted as bitmaps cropped from a high-resolution render of the page.
  */
 
-import { fitBlock } from './layout.mjs?v=20261220-layout3';
+import { fitBlock } from './layout.mjs?v=20261220-layout4';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 

@@ -95,3 +95,47 @@ test('painter marks colored diagram neighborhoods as unsafe to patch', () => {
   const risk = painter.graphicRisk({ x0: 42, x1: 100, top: 62, bottom: 16 });
   assert.ok(risk.score > 0.28);
 });
+
+test('painter marks sparse monochrome diagram lines as unsafe to patch', () => {
+  const width = 140, height = 100;
+  const pixels = new Uint8Array(width * height * 4);
+  pixels.fill(255);
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+  for (let y = 20; y < 80; y += 8) for (let x = 30; x < 115; x++) {
+    const o = (y * width + x) * 4;
+    pixels[o] = 20; pixels[o + 1] = 20; pixels[o + 2] = 20;
+  }
+  for (let x = 30; x < 115; x += 10) for (let y = 20; y < 80; y++) {
+    const o = (y * width + x) * 4;
+    pixels[o] = 20; pixels[o + 1] = 20; pixels[o + 2] = 20;
+  }
+  const painter = createPainter({
+    pixels, width, height, channels: 4,
+    toPixel: (x, y) => [x, height - y],
+    encodePng: async () => new Uint8Array()
+  });
+  const risk = painter.graphicRisk({ x0: 45, x1: 100, top: 70, bottom: 30 });
+  assert.ok(risk.structure > 0.6);
+  assert.ok(risk.score > 0.28);
+});
+
+test('painter does not mistake ordinary short text strokes for diagram lines', () => {
+  const width = 140, height = 100;
+  const pixels = new Uint8Array(width * height * 4);
+  pixels.fill(255);
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+  for (let y = 35; y < 70; y += 8) for (let x = 30; x < 115; x += 5) {
+    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) {
+      const o = ((y + dy) * width + x + dx) * 4;
+      pixels[o] = 20; pixels[o + 1] = 20; pixels[o + 2] = 20;
+    }
+  }
+  const painter = createPainter({
+    pixels, width, height, channels: 4,
+    toPixel: (x, y) => [x, height - y],
+    encodePng: async () => new Uint8Array()
+  });
+  const risk = painter.graphicRisk({ x0: 45, x1: 100, top: 70, bottom: 30 });
+  assert.ok(risk.structure < 0.18);
+  assert.ok(risk.score < 0.28);
+});

@@ -33,10 +33,12 @@ export function createPainter({ pixels, width, height, channels = 4, toPixel, en
       const h = r.y1 - r.y0;
       const step = Math.max(1, Math.floor(Math.sqrt((w * h) / 2500)));
       const hist = new Map();
+      const samples = [];
       let total = 0;
       for (let y = r.y0; y < r.y1; y += step) {
         for (let x = r.x0; x < r.x1; x += step) {
           const c = at(x, y);
+          samples.push([x, y, c[0], c[1], c[2]]);
           const k = key(c[0], c[1], c[2]);
           let e = hist.get(k);
           if (!e) hist.set(k, (e = { n: 0, r: 0, g: 0, b: 0 }));
@@ -46,7 +48,7 @@ export function createPainter({ pixels, width, height, channels = 4, toPixel, en
       }
       if (!total) return {
         bg: [255, 255, 255], fg: [0, 0, 0], uniform: true,
-        coverage: 1, inkShare: 0, vividShare: 0, complexity: 0
+        coverage: 1, inkShare: 0, vividShare: 0, structure: 0, complexity: 0
       };
       let top = null;
       for (const e of hist.values()) if (!top || e.n > top.n) top = e;
@@ -64,6 +66,33 @@ export function createPainter({ pixels, width, height, channels = 4, toPixel, en
       }
       const inkShare = ink ? ink.n / total : 0;
       const vividShare = vivid / total;
+      // Long horizontal or vertical runs are a strong signal for a diagram,
+      // even when the figure is monochrome and occupies little ink overall.
+      // Ordinary text has short strokes, so its maximum row/column occupancy
+      // stays low in the padded neighborhood.
+      const darkRows = new Map();
+      const darkCols = new Map();
+      for (const [x, y, r0, g0, b0] of samples) {
+        if (Math.hypot(r0 - bg[0], g0 - bg[1], b0 - bg[2]) < 70) continue;
+        if (!darkRows.has(y)) darkRows.set(y, []);
+        if (!darkCols.has(x)) darkCols.set(x, []);
+        darkRows.get(y).push(x);
+        darkCols.get(x).push(y);
+      }
+      const sampleRows = Math.max(1, new Set(samples.map((sample) => sample[1])).size);
+      const sampleCols = Math.max(1, new Set(samples.map((sample) => sample[0])).size);
+      const longestRun = (values) => {
+        values.sort((a, b) => a - b);
+        let best = 0, run = 0;
+        for (let i = 0; i < values.length; i++) {
+          run = i && values[i] - values[i - 1] <= step * 1.5 ? run + 1 : 1;
+          best = Math.max(best, run);
+        }
+        return best;
+      };
+      const rowStructure = Math.max(0, ...[...darkRows.values()].map(longestRun)) / sampleCols;
+      const colStructure = Math.max(0, ...[...darkCols.values()].map(longestRun)) / sampleRows;
+      const structure = Math.max(rowStructure, colStructure);
       // A second vivid colour or a broad spread of non-background pixels is
       // usually a chart, diagram, table rule, or screenshot. Text on a flat
       // page remains dominated by one background bucket and a small amount of
@@ -72,7 +101,7 @@ export function createPainter({ pixels, width, height, channels = 4, toPixel, en
       const uniform = coverage >= 0.62 && vividShare < 0.12 && inkShare < 0.38;
       return {
         bg: bg.map(Math.round), fg: (ink ? ink.c : [0, 0, 0]).map(Math.round),
-        uniform, coverage, inkShare, vividShare, complexity: 1 - coverage
+        uniform, coverage, inkShare, vividShare, structure, complexity: 1 - coverage
       };
   };
 
@@ -94,7 +123,8 @@ export function createPainter({ pixels, width, height, channels = 4, toPixel, en
       };
       const info = inspect(padded);
       const spread = Math.max(0, info.complexity - info.inkShare * 0.6);
-      const score = Math.min(1, spread * 1.8 + info.vividShare * 2.8);
+      const lineStructure = Math.max(0, info.structure - 0.18);
+      const score = Math.min(1, spread * 1.8 + info.vividShare * 2.8 + lineStructure * 0.65);
       return { score, ...info };
     },
 
