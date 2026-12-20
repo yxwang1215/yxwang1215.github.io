@@ -8,7 +8,7 @@
  * re-inserted as bitmaps cropped from a high-resolution render of the page.
  */
 
-import { fitBlock } from './layout.mjs?v=20261220-layout4';
+import { fitBlock } from './layout.mjs?v=20261220-layout5';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -105,19 +105,18 @@ async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, o
     const maxBottom = next
       ? next.top + Math.max(1.2, block.size * 0.26)
       : (options.pageMargin ?? 16);
-    const fixed = options.layoutMode !== 'adaptive';
     const fit = fitBlock(block, block.translation, measure, phWidth, {
-      minScale: fixed ? (block.kind === 'heading' ? 0.78 : 0.68) : (block.kind === 'heading' ? 0.62 : 0.46),
-      maxLineBonus: fixed ? 0 : 1,
-      fixedBaselines: fixed,
+      minScale: block.kind === 'heading' ? 0.78 : 0.68,
+      maxLineBonus: 0,
+      fixedBaselines: true,
       maxX: page.getWidth() - (options.pageMargin ?? 16),
-      // Strict mode uses the measured source rectangle. Adaptive mode can use
-      // the wider inferred column when the user explicitly chooses reflow.
-      boxX0: fixed ? block.x0 : block.boxX0,
-      boxX1: fixed ? block.x1 : block.boxX1,
+      // The source rectangle is the only layout box. This keeps every patch
+      // on the original page geometry.
+      boxX0: block.x0,
+      boxX1: block.x1,
       maxBottom
     });
-    const budget = block.lines.length + (!fixed && block.lines.length > 1 ? 1 : 0);
+    const budget = block.lines.length;
     if (fit.overflow > 0.1 || fit.lines.length > budget) {
       stats.skipped++; stats.collisions++; block.skipped = '排版空间不足，保留原文';
       continue;

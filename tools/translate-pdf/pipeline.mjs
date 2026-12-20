@@ -4,9 +4,9 @@
  * already know, and send the rest to the chosen engine.
  */
 
-import { translatable } from './extract.mjs?v=20261220-layout4';
-import { sectionTitle, DEFAULT_GLOSSARY } from './terms.mjs?v=20261220-layout4';
-import { translateAll } from './engines.mjs?v=20261220-layout4';
+import { translatable } from './extract.mjs?v=20261220-layout5';
+import { sectionTitle, DEFAULT_GLOSSARY } from './terms.mjs?v=20261220-layout5';
+import { translateAll } from './engines.mjs?v=20261220-layout5';
 
 export function collectJobs(pages, opts = {}) {
   const lang = opts.targetLang || 'zh-CN';

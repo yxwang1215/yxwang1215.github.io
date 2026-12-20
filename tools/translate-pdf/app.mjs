@@ -6,12 +6,12 @@
  * reports progress, and hands the result to the previews.
  */
 
-import { extractPage, markReferences } from './extract.mjs?v=20261220-layout4';
-import { collectJobs, runTranslation, summarize } from './pipeline.mjs?v=20261220-layout4';
-import { compose } from './compose.mjs?v=20261220-layout4';
-import { createPainter } from './painter.mjs?v=20261220-layout4';
-import { FontPack } from './fontpack.mjs?v=20261220-layout4';
-import { PROVIDERS, LANGS, probe } from './engines.mjs?v=20261220-layout4';
+import { extractPage, markReferences } from './extract.mjs?v=20261220-layout5';
+import { collectJobs, runTranslation, summarize } from './pipeline.mjs?v=20261220-layout5';
+import { compose } from './compose.mjs?v=20261220-layout5';
+import { createPainter } from './painter.mjs?v=20261220-layout5';
+import { FontPack } from './fontpack.mjs?v=20261220-layout5';
+import { PROVIDERS, LANGS, probe } from './engines.mjs?v=20261220-layout5';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 const RASTER = 3;             // render scale used for colour sampling and formula crops
@@ -115,14 +115,9 @@ function restoreSettings() {
   els.apiKey.value = saved.apiKey || '';
   els.concurrency.value = saved.concurrency || 4;
   if (saved.faceMode) els.faceMode.value = saved.faceMode;
-  if (saved.layoutVersion === 2 && (saved.layoutMode === 'fixed' || saved.layoutMode === 'adaptive')) {
-    els.layoutMode.value = saved.layoutMode;
-  } else {
-    // Earlier releases called the original behavior "adaptive". Existing
-    // users are migrated to strict in-place layout so a stale preference
-    // cannot silently re-enable reflow.
-    els.layoutMode.value = 'fixed';
-  }
+  // Layout is intentionally fixed. Older adaptive preferences are ignored
+  // so a stale local setting cannot re-enable reflow.
+  els.layoutMode.value = 'fixed';
   els.glossary.value = saved.glossary || '';
   if (typeof saved.skipReferences === 'boolean') els.skipRefs.checked = saved.skipReferences;
   if (typeof saved.keepFurniture === 'boolean') els.keepFurniture.checked = saved.keepFurniture;

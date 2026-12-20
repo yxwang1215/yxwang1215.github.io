@@ -9,12 +9,12 @@
 <meta name="theme-color" content="#f5f6f8">
 <title>论文翻译 · 英文 PDF 原位转中文</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237461ce'/%3E%3Cpath d='M9 10h14M16 10v13M11 23h10' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./style.css?v=20261220-layout4">
+<link rel="stylesheet" href="./style.css?v=20261220-layout5">
 <link rel="stylesheet" href="../tool-switcher.css?v=20261016-2">
 <script defer src="../tool-switcher.js?v=20261016-unified"></script>
 <script src="../codecs/pdf-lib-1.17.1.min.js" defer></script>
 <script src="./lib/fontkit.umd.min.js" defer></script>
-<script type="module" src="./app.mjs?v=20261220-layout4"></script>
+<script type="module" src="./app.mjs?v=20261220-layout5"></script>
 </head>
 <body>
 
@@ -80,8 +80,7 @@
           <option value="sans">黑体 · Noto Sans SC</option>
         </select></label>
         <label class="field"><span>排版策略</span><select id="layoutMode">
-          <option value="fixed">严格原位（推荐）</option>
-          <option value="adaptive">自适应避让</option>
+          <option value="fixed">严格原位（固定）</option>
         </select></label>
         <label class="field"><span>页码范围</span><input type="text" id="range" placeholder="留空＝全部，例如 1-8,12"></label>
         <label class="field"><span>并发请求</span><input type="number" id="concurrency" min="1" max="8" value="4"></label>
