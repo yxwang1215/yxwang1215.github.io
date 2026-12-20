@@ -96,6 +96,7 @@ export function fitBlock(block, text, measure, phWidth, opts = {}) {
   const origLines = block.lines.length;
   const budget = origLines + (origLines > 1 ? maxLineBonus : 0);
   const maxBottom = Number.isFinite(opts.maxBottom) ? opts.maxBottom : -Infinity;
+  const fixedBaselines = opts.fixedBaselines === true;
   const naturalLeading = Math.max(block.leading || block.size * 1.2, block.size * 1.16);
   const first = block.lines[0]?.y ?? block.top ?? 0;
   const sourceSpan = block.lines.length > 1
@@ -130,7 +131,8 @@ export function fitBlock(block, text, measure, phWidth, opts = {}) {
           extra = slack / gaps;
         }
       }
-      return { ...line, x, y: first - i * leading, extra };
+      const y = fixedBaselines && block.lines[i] ? block.lines[i].y : first - i * leading;
+      return { ...line, x, y, extra };
     });
     const bottom = placed.length ? placed[placed.length - 1].y : block.bottom;
     return { size, leading, lines: placed, bottom, overflow: Math.max(0, maxBottom - bottom) };

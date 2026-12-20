@@ -6,12 +6,12 @@
  * reports progress, and hands the result to the previews.
  */
 
-import { extractPage, markReferences } from './extract.mjs?v=20261220-layout2';
-import { collectJobs, runTranslation, summarize } from './pipeline.mjs?v=20261220-layout2';
-import { compose } from './compose.mjs?v=20261220-layout2';
-import { createPainter } from './painter.mjs?v=20261220-layout2';
-import { FontPack } from './fontpack.mjs?v=20261220-layout2';
-import { PROVIDERS, LANGS, probe } from './engines.mjs?v=20261220-layout2';
+import { extractPage, markReferences } from './extract.mjs?v=20261220-layout3';
+import { collectJobs, runTranslation, summarize } from './pipeline.mjs?v=20261220-layout3';
+import { compose } from './compose.mjs?v=20261220-layout3';
+import { createPainter } from './painter.mjs?v=20261220-layout3';
+import { FontPack } from './fontpack.mjs?v=20261220-layout3';
+import { PROVIDERS, LANGS, probe } from './engines.mjs?v=20261220-layout3';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 const RASTER = 3;             // render scale used for colour sampling and formula crops
@@ -99,7 +99,7 @@ function saveSettings() {
     provider: s.provider, model: els.model.value.trim(), baseUrl: els.baseUrl.value.trim(),
     targetLang: s.targetLang, mode: s.mode, concurrency: s.concurrency,
     skipReferences: s.skipReferences, keepFurniture: s.keepFurniture, protectImages: s.protectImages,
-    glossary: els.glossary.value, faceMode: s.faceMode, layoutMode: s.layoutMode,
+    glossary: els.glossary.value, faceMode: s.faceMode, layoutMode: s.layoutMode, layoutVersion: 2,
     rememberKey: keep, apiKey: keep ? s.apiKey : ''
   }));
 }
@@ -115,7 +115,14 @@ function restoreSettings() {
   els.apiKey.value = saved.apiKey || '';
   els.concurrency.value = saved.concurrency || 4;
   if (saved.faceMode) els.faceMode.value = saved.faceMode;
-  if (saved.layoutMode === 'compact' || saved.layoutMode === 'adaptive') els.layoutMode.value = saved.layoutMode;
+  if (saved.layoutVersion === 2 && (saved.layoutMode === 'fixed' || saved.layoutMode === 'adaptive')) {
+    els.layoutMode.value = saved.layoutMode;
+  } else {
+    // Earlier releases called the original behavior "adaptive". Existing
+    // users are migrated to strict in-place layout so a stale preference
+    // cannot silently re-enable reflow.
+    els.layoutMode.value = 'fixed';
+  }
   els.glossary.value = saved.glossary || '';
   if (typeof saved.skipReferences === 'boolean') els.skipRefs.checked = saved.skipReferences;
   if (typeof saved.keepFurniture === 'boolean') els.keepFurniture.checked = saved.keepFurniture;

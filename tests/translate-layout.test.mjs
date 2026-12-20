@@ -30,6 +30,18 @@ test('translated text uses the inferred column box instead of the shortest sourc
   assert.equal(fit.overflow, 0);
 });
 
+test('strict in-place layout keeps the original baselines and line budget', () => {
+  const fit = fitBlock(
+    baseBlock(),
+    '这是一个短译文。',
+    measure,
+    () => 10,
+    { fixedBaselines: true, maxBottom: 70, maxLineBonus: 0 }
+  );
+  assert.deepEqual(fit.lines.map((line) => line.y), [100]);
+  assert.ok(fit.lines.length <= 2);
+});
+
 test('layout reports a collision instead of silently placing text over the next block', () => {
   const fit = fitBlock(
     baseBlock({ lines: [{ x0: 10, x1: 190, y: 100, size: 10 }], bottom: 86 }),

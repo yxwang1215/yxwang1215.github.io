@@ -8,7 +8,7 @@
  * re-inserted as bitmaps cropped from a high-resolution render of the page.
  */
 
-import { fitBlock } from './layout.mjs?v=20261220-layout2';
+import { fitBlock } from './layout.mjs?v=20261220-layout3';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -63,10 +63,9 @@ export async function compose(job) {
     const page = out.addPage(targets[i]);
     const model = pages[i];
     const todo = model.blocks.filter((b) => b.translation && b.translation !== b.source);
-    const redactions = model.blocks.filter((b) => b.kind === 'line-number');
-    if (todo.length || redactions.length) {
+    if (todo.length) {
       const paint = await painter(i);
-      await drawPage({ page, model, todo, redactions, paint, fontFor, measureWith, rgb, out, options, stats });
+      await drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats });
       paint.release?.();
     }
     onProgress?.(i + 1, indices.length);
@@ -76,16 +75,8 @@ export async function compose(job) {
   return { bytes, stats };
 }
 
-async function drawPage({ page, model, todo, redactions = [], paint, fontFor, measureWith, rgb, out, options, stats }) {
+async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats }) {
   const plans = [];
-  for (const block of redactions) {
-    const patches = block.lines.map((line) => {
-      const rect = expand(line, 1.15);
-      const local = paint.sample(rect);
-      return { rect, color: local.bg };
-    });
-    plans.push({ block, patches, redaction: true, fg: [0, 0, 0] });
-  }
   for (const block of todo) {
     stats.blocks++;
     const probe = paint.sample(expand(block, 1.5));
@@ -114,15 +105,19 @@ async function drawPage({ page, model, todo, redactions = [], paint, fontFor, me
     const maxBottom = next
       ? next.top + Math.max(1.2, block.size * 0.26)
       : (options.pageMargin ?? 16);
+    const fixed = options.layoutMode !== 'adaptive';
     const fit = fitBlock(block, block.translation, measure, phWidth, {
-      minScale: block.kind === 'heading' ? 0.62 : 0.46,
-      maxLineBonus: options.layoutMode === 'compact' ? 1 : 0,
+      minScale: fixed ? (block.kind === 'heading' ? 0.78 : 0.68) : (block.kind === 'heading' ? 0.62 : 0.46),
+      maxLineBonus: fixed ? 0 : 1,
+      fixedBaselines: fixed,
       maxX: page.getWidth() - (options.pageMargin ?? 16),
-      boxX0: block.boxX0,
-      boxX1: block.boxX1,
+      // Strict mode uses the measured source rectangle. Adaptive mode can use
+      // the wider inferred column when the user explicitly chooses reflow.
+      boxX0: fixed ? block.x0 : block.boxX0,
+      boxX1: fixed ? block.x1 : block.boxX1,
       maxBottom
     });
-    const budget = block.lines.length + (options.layoutMode === 'compact' && block.lines.length > 1 ? 1 : 0);
+    const budget = block.lines.length + (!fixed && block.lines.length > 1 ? 1 : 0);
     if (fit.overflow > 0.1 || fit.lines.length > budget) {
       stats.skipped++; stats.collisions++; block.skipped = '排版空间不足，保留原文';
       continue;
@@ -163,7 +158,6 @@ async function drawPage({ page, model, todo, redactions = [], paint, fontFor, me
   }
 
   for (const plan of plans) {
-    if (plan.redaction) continue;
     const { block, fg } = plan;
     const { fit, font, measure, frags } = plan;
     const color = rgb(clamp01(fg[0] / 255), clamp01(fg[1] / 255), clamp01(fg[2] / 255));
