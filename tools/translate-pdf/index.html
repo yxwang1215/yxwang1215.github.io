@@ -9,12 +9,12 @@
 <meta name="theme-color" content="#f5f6f8">
 <title>论文翻译 · 英文 PDF 原位转中文</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%237461ce'/%3E%3Cpath d='M9 10h14M16 10v13M11 23h10' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="./style.css?v=20261219c">
+<link rel="stylesheet" href="./style.css?v=20261220-layout1">
 <link rel="stylesheet" href="../tool-switcher.css?v=20261016-2">
 <script defer src="../tool-switcher.js?v=20261016-unified"></script>
 <script src="../codecs/pdf-lib-1.17.1.min.js" defer></script>
 <script src="./lib/fontkit.umd.min.js" defer></script>
-<script type="module" src="./app.mjs?v=20261219c"></script>
+<script type="module" src="./app.mjs?v=20261220-layout1"></script>
 </head>
 <body>
 
@@ -79,6 +79,10 @@
           <option value="serif">宋体 · Noto Serif SC</option>
           <option value="sans">黑体 · Noto Sans SC</option>
         </select></label>
+        <label class="field"><span>排版策略</span><select id="layoutMode">
+          <option value="adaptive">自适应避让（推荐）</option>
+          <option value="compact">紧凑原位</option>
+        </select></label>
         <label class="field"><span>页码范围</span><input type="text" id="range" placeholder="留空＝全部，例如 1-8,12"></label>
         <label class="field"><span>并发请求</span><input type="number" id="concurrency" min="1" max="8" value="4"></label>
         <label class="check"><input type="checkbox" id="skipRefs" checked><span>跳过参考文献</span></label>
@@ -134,7 +138,7 @@
 
     <div class="tabpane" data-pane="about">
       <h3>它是怎么做的</h3>
-      <p>用 pdf.js 把每页的文字连同坐标、字号、字体取出来，按栏和段落重新组装；送去翻译的只有这些文字。回填时不重排页面：在原来的行上盖一块与背景同色的补丁，再把中文按原基线写回去，图片、矢量图和行间公式都留在原处，行内公式从高分辨率渲染里裁成小图插回译文里。中文字体是 Noto Sans SC，用 harfbuzz 按实际用到的字取子集后嵌入，所以导出的 PDF 不会凭空多出几 MB。</p>
+      <p>用 pdf.js 把每页的文字连同坐标、字号、字体取出来，按栏和段落重新组装；送去翻译的只有这些文字。回填时保留原页面的图片、矢量图和行间公式，再用栏宽与相邻段落之间的可用高度自适应排版中文。空间不足时会先缩小译文，仍无法安全放置的段落保留原文，避免覆盖下一段。行内公式从高分辨率渲染里裁成小图插回译文里。中文字体是 Noto Sans SC，用 harfbuzz 按实际用到的字取子集后嵌入。</p>
       <h3>隐私</h3>
       <p>PDF 不会上传到任何服务器，整条流水线都在这个页面里跑。只有抽取出来的文字会发给你选的翻译服务：默认走 Google 的免费接口（不需要 key），选 LLM 时则直接从你的浏览器发往对应厂商，key 只保存在本机。</p>
       <h3>已知的边界</h3>

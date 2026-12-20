@@ -56,7 +56,7 @@ export async function compose(job) {
   const originals = mode === 'dual' ? await out.copyPages(src, indices) : null;
   const targets = await out.copyPages(src, indices);
 
-  const stats = { blocks: 0, drawn: 0, skipped: 0, images: 0 };
+  const stats = { blocks: 0, drawn: 0, skipped: 0, collisions: 0, images: 0, shrunk: 0 };
 
   for (let i = 0; i < indices.length; i++) {
     if (mode === 'dual') out.addPage(originals[i]);
@@ -82,12 +82,58 @@ async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, o
     const probe = paint.sample(expand(block, 1.5));
     if (!probe.uniform && options.protectImages !== false) { stats.skipped++; block.skipped = '疑似压在图片上'; continue; }
     const fg = probe.fg;
-    const patches = block.lines.map((line) => {
-      const rect = expand(line, 0.9);
+    const font = fontFor(block);
+    const measure = measureWith(font);
+    const frags = new Map(block.mathSegments.map((f) => [f.id, f]));
+    const phWidth = (id, size) => {
+      const f = frags.get(id);
+      if (!f) return 0;
+      const scale = size / (f.size || block.size);
+      return Math.max(2, (f.x1 - f.x0) * scale) + size * 0.12;
+    };
+
+    // Leave a small breathing room before the next source block. This turns
+    // an otherwise harmless extra Chinese line into a safe fit decision,
+    // instead of allowing it to overwrite the next paragraph.
+    const next = model.blocks
+      .filter((candidate) => candidate !== block && candidate.top < block.bottom + 0.5)
+      .filter((candidate) => candidate.column === block.column || candidate.column < 0 || block.column < 0)
+      .sort((a, b) => b.top - a.top)[0];
+    const maxBottom = next
+      ? next.top + Math.max(1.2, block.size * 0.26)
+      : (options.pageMargin ?? 16);
+    const fit = fitBlock(block, block.translation, measure, phWidth, {
+      minScale: block.kind === 'heading' ? 0.62 : 0.46,
+      maxLineBonus: options.layoutMode === 'compact' ? 1 : 0,
+      maxX: page.getWidth() - (options.pageMargin ?? 16),
+      boxX0: block.boxX0,
+      boxX1: block.boxX1,
+      maxBottom
+    });
+    const budget = block.lines.length + (options.layoutMode === 'compact' && block.lines.length > 1 ? 1 : 0);
+    if (fit.overflow > 0.1 || fit.lines.length > budget) {
+      stats.skipped++; stats.collisions++; block.skipped = '排版空间不足，保留原文';
+      continue;
+    }
+    if (fit.size < block.size * 0.8) stats.shrunk++;
+    // Cover both the original source rows and any extra whitespace used by a
+    // continuation row. Every rectangle is sampled independently so shaded
+    // boxes keep their local background colour.
+    const rows = [...block.lines, ...fit.lines];
+    const patches = rows.map((line) => {
+      const lineX0 = Number.isFinite(line.x0) ? line.x0 : line.x;
+      const lineX1 = Number.isFinite(line.x1)
+        ? line.x1
+        : line.x + line.width + (line.extra || 0) * Math.max(0, line.tokens.length - 1);
+      const rect = expand({
+        ...line,
+        x0: lineX0,
+        x1: lineX1
+      }, 0.9);
       const local = paint.sample(rect);
       return { rect, color: local.uniform ? local.bg : probe.bg };
     });
-    plans.push({ block, patches, fg });
+    plans.push({ block, patches, fg, fit, font, measure, frags });
   }
 
   // Patches first, so a patch can never cover text drawn for a neighbour.
@@ -106,19 +152,7 @@ async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, o
 
   for (const plan of plans) {
     const { block, fg } = plan;
-    const font = fontFor(block);
-    const measure = measureWith(font);
-    const frags = new Map(block.mathSegments.map((f) => [f.id, f]));
-    const phWidth = (id, size) => {
-      const f = frags.get(id);
-      if (!f) return 0;
-      const scale = size / (f.size || block.size);
-      return Math.max(2, (f.x1 - f.x0) * scale) + size * 0.12;
-    };
-    const fit = fitBlock(block, block.translation, measure, phWidth, {
-      minScale: block.kind === 'heading' ? 0.7 : 0.62,
-      maxX: page.getWidth() - (options.pageMargin ?? 16)
-    });
+    const { fit, font, measure, frags } = plan;
     const color = rgb(clamp01(fg[0] / 255), clamp01(fg[1] / 255), clamp01(fg[2] / 255));
     const bold = block.bold || block.kind === 'heading';
     for (const line of fit.lines) {
@@ -126,26 +160,28 @@ async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, o
       let buffer = '';
       // A justified line is drawn token by token with the slack shared out
       // between them; otherwise whole runs go down in one operation.
-      const write = (text) => {
+      const write = (text, extra = 0) => {
         const opts = { x, y: line.y, size: fit.size, font, color };
         page.drawText(text, opts);
         if (bold) page.drawText(text, { ...opts, x: x + fit.size * 0.028 });
-        x += measure(text, fit.size);
+        x += measure(text, fit.size) + extra;
       };
-      const flush = () => { if (buffer) { write(buffer); buffer = ''; } };
-      for (const token of line.tokens) {
+      const flush = (extra = 0) => { if (buffer) { write(buffer, extra); buffer = ''; } };
+      for (let tokenIndex = 0; tokenIndex < line.tokens.length; tokenIndex++) {
+        const token = line.tokens[tokenIndex];
+        const extra = token.kind !== 'space' && tokenIndex < line.tokens.length - 1 ? line.extra || 0 : 0;
         if (token.kind === 'ph') {
-          flush();
+          flush(extra);
           const frag = frags.get(token.id);
           if (frag) {
             const drawn = await drawFragment({ page, frag, paint, out, size: fit.size, x, baseline: line.y, block });
             x += drawn;
             if (drawn) stats.images++;
           }
-          x += line.extra || 0;
+          x += extra;
         } else if (line.extra) {
-          write(token.text);
-          x += line.extra;
+          flush();
+          write(token.text, extra);
         } else buffer += token.text;
       }
       flush();

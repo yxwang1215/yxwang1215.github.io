@@ -77,63 +77,75 @@ export function wrap(tokens, maxWidth, size, measure, phWidth) {
 
 /**
  * Pick the largest size at or below the original that keeps the translation
- * inside the block, and lay the lines out on the original baselines.
+ * inside the block and its available vertical space. `boxX0`/`boxX1` are the
+ * inferred column edges, while `x0`/`x1` remain the measured source bounds
+ * used for patching.
  *
  * @returns {{size:number, leading:number, lines:Array, overflow:number}}
  */
 export function fitBlock(block, text, measure, phWidth, opts = {}) {
-  const minScale = opts.minScale ?? 0.62;
-  const maxLineBonus = opts.maxLineBonus ?? 1; // extra lines tolerated
+  const minScale = opts.minScale ?? 0.46;
+  const maxLineBonus = opts.maxLineBonus ?? 0;
   const tokens = tokenize(text);
   // Never let a translated line run past the page edge, even when the block
-  // itself was merged too wide during extraction.
-  const right = Math.min(block.x1, opts.maxX ?? Infinity);
-  const boxWidth = Math.max(right - block.x0 - 0.5, 8);
+  // itself was merged too wide during extraction. A short source line can use
+  // the complete column box, which is important for Chinese text.
+  const left = opts.boxX0 ?? block.boxX0 ?? block.x0;
+  const right = Math.min(opts.boxX1 ?? block.boxX1 ?? block.x1, opts.maxX ?? Infinity);
+  const boxWidth = Math.max(right - left - 0.5, 8);
   const origLines = block.lines.length;
   const budget = origLines + (origLines > 1 ? maxLineBonus : 0);
+  const maxBottom = Number.isFinite(opts.maxBottom) ? opts.maxBottom : -Infinity;
+  const naturalLeading = Math.max(block.leading || block.size * 1.2, block.size * 1.16);
+  const first = block.lines[0]?.y ?? block.top ?? 0;
+  const sourceSpan = block.lines.length > 1
+    ? Math.max(0, (block.lines[0].y || first) - (block.lines[block.lines.length - 1].y || first))
+    : 0;
+
+  const place = (lines, size) => {
+    const count = lines.length;
+    // A shorter Chinese paragraph should not be stretched to an awkwardly
+    // loose line height. We use a modest amount of the source span only when
+    // it remains close to the original leading. Longer output is kept at the
+    // natural leading and is fitted by reducing the font size instead.
+    let leading = naturalLeading;
+    if (count > 1 && sourceSpan > 0 && count < origLines) {
+      leading = Math.min(naturalLeading * 1.35, Math.max(naturalLeading, sourceSpan / (count - 1)));
+    }
+    const indent = block.lines.length > 1 && block.lines[0].x0 > left + 0.4 * block.size
+      ? Math.min(block.lines[0].x0 - left, boxWidth * 0.22) : 0;
+    const placed = lines.map((line, i) => {
+      const lineLeft = left + (i === 0 ? indent : 0);
+      const room = boxWidth - (i === 0 ? indent : 0);
+      let x = lineLeft;
+      if (block.align === 'center') x = left + (boxWidth - line.width) / 2;
+      let extra = 0;
+      if (block.justified && i < count - 1) {
+        const visible = line.tokens.filter((token) => token.kind !== 'space');
+        const gaps = Math.max(0, visible.length - 1);
+        const slack = room - line.width;
+        // Avoid the visibly stretched look that occurs when a short line is
+        // treated as justified. Formula placeholders still count as atoms.
+        if (gaps >= 2 && slack > 0 && slack < room * 0.18 && slack / gaps < size * 0.42) {
+          extra = slack / gaps;
+        }
+      }
+      return { ...line, x, y: first - i * leading, extra };
+    });
+    const bottom = placed.length ? placed[placed.length - 1].y : block.bottom;
+    return { size, leading, lines: placed, bottom, overflow: Math.max(0, maxBottom - bottom) };
+  };
+
   let best = null;
   for (let scale = 1; scale >= minScale - 1e-6; scale -= 0.04) {
     const size = block.size * scale;
     const lines = wrap(tokens, boxWidth, size, measure, phWidth);
-    if (!best) best = { size, lines, scale };
-    if (lines.length <= budget) { best = { size, lines, scale }; break; }
+    const candidate = place(lines, size);
+    if (!best || candidate.overflow < best.overflow ||
+      (candidate.overflow === best.overflow && lines.length < best.lines.length)) best = candidate;
+    if (lines.length <= budget && candidate.overflow <= 0) return candidate;
   }
-  const size = best.size;
-  const count = best.lines.length;
-
-  // Chinese needs fewer lines than English, which would leave a hole at the
-  // foot of every paragraph and make the page look nothing like the original.
-  // Spread the lines over the space the paragraph occupied instead.
-  const first = block.lines[0].y;
-  const last = block.lines[block.lines.length - 1].y;
-  const span = first - last;
-  let leading;
-  if (count > 1) {
-    const natural = Math.max(block.leading, size * 1.2);
-    leading = span > 0 ? span / (count - 1) : natural;
-    leading = Math.min(Math.max(leading, size * 1.14), Math.max(natural, size * 1.8));
-  } else leading = Math.max(block.leading, size * 1.2);
-
-  const indent = block.lines.length > 1 && block.lines[0].x0 > block.x0 + 0.4 * block.size
-    ? block.lines[0].x0 - block.x0 : 0;
-
-  const placed = best.lines.map((line, i) => {
-    const lineLeft = block.x0 + (i === 0 ? indent : 0);
-    const room = boxWidth - (i === 0 ? indent : 0);
-    let x = lineLeft;
-    if (block.align === 'center') x = block.x0 + (boxWidth - line.width) / 2;
-    // Justify every line but the last, as the original paragraph was set.
-    let extra = 0;
-    if (block.justified && i < count - 1 && line.tokens.length >= 4) {
-      const gaps = line.tokens.length - 1;
-      const slack = room - line.width;
-      // Stretching a line much further looks worse than a ragged edge.
-      if (slack > 0 && slack < room * 0.2 && slack / gaps < size * 0.42) extra = slack / gaps;
-    }
-    return { ...line, x, y: first - i * leading, extra };
-  });
-  const bottom = placed.length ? placed[placed.length - 1].y : block.bottom;
-  return { size, leading, lines: placed, overflow: Math.max(0, block.bottom - bottom) };
+  return best || place([], block.size);
 }
 
 export const _internals = { CJK, NO_START, NO_END };

@@ -22,12 +22,13 @@ const els = {};
 for (const id of ['file', 'drop', 'pick', 'filecard', 'filename', 'filemeta', 'clear', 'provider', 'providerHint',
   'keyFields', 'apiKey', 'model', 'baseField', 'baseUrl', 'rememberKey', 'targetLang', 'test', 'testResult',
   'faceMode', 'range', 'concurrency', 'skipRefs', 'keepFurniture', 'protectImages', 'glossary', 'run', 'cancel',
+  'layoutMode',
   'progress', 'bar', 'stage', 'error', 'done', 'download', 'stats', 'prev', 'next', 'pageLabel',
   'canvasSrc', 'canvasOut', 'outPlaceholder', 'segments', 'segCount', 'recompose']) els[id] = $(id);
 
 const state = {
   file: null, bytes: null, srcDoc: null, outDoc: null, outUrl: null,
-  pages: [], jobs: [], pageNo: 1, busy: false, abort: null, fontPack: null, lastMode: 'mono'
+  pages: [], jobs: [], pageNo: 1, busy: false, abort: null, fontPack: null, composeStats: null, lastMode: 'mono'
 };
 
 let pdfjs = null;
@@ -79,6 +80,7 @@ function readSettings() {
     concurrency: Math.min(8, Math.max(1, Number(els.concurrency.value) || 4)),
     mode: document.querySelector('input[name=mode]:checked').value,
     faceMode: els.faceMode.value,
+    layoutMode: els.layoutMode.value,
     range: els.range.value.trim(),
     skipReferences: els.skipRefs.checked,
     keepFurniture: els.keepFurniture.checked,
@@ -97,7 +99,8 @@ function saveSettings() {
     provider: s.provider, model: els.model.value.trim(), baseUrl: els.baseUrl.value.trim(),
     targetLang: s.targetLang, mode: s.mode, concurrency: s.concurrency,
     skipReferences: s.skipReferences, keepFurniture: s.keepFurniture, protectImages: s.protectImages,
-    glossary: els.glossary.value, faceMode: s.faceMode, rememberKey: keep, apiKey: keep ? s.apiKey : ''
+    glossary: els.glossary.value, faceMode: s.faceMode, layoutMode: s.layoutMode,
+    rememberKey: keep, apiKey: keep ? s.apiKey : ''
   }));
 }
 
@@ -112,6 +115,7 @@ function restoreSettings() {
   els.apiKey.value = saved.apiKey || '';
   els.concurrency.value = saved.concurrency || 4;
   if (saved.faceMode) els.faceMode.value = saved.faceMode;
+  if (saved.layoutMode === 'compact' || saved.layoutMode === 'adaptive') els.layoutMode.value = saved.layoutMode;
   els.glossary.value = saved.glossary || '';
   if (typeof saved.skipReferences === 'boolean') els.skipRefs.checked = saved.skipReferences;
   if (typeof saved.keepFurniture === 'boolean') els.keepFurniture.checked = saved.keepFurniture;
@@ -325,8 +329,10 @@ async function translateDocument() {
 
     const spent = ((performance.now() - started) / 1000).toFixed(0);
     const sum = summarize(pages);
+    const layout = state.composeStats || {};
     els.stats.textContent = `${sum.translated} 段译文 · ${sum.formulas} 处行内公式保留 · ` +
-      `${sum.skipped} 段按原样保留${errors ? ` · ${errors} 段翻译失败，已保留原文` : ''} · 用时 ${spent}s`;
+      `${sum.skipped} 段按原样保留${layout.collisions ? ` · ${layout.collisions} 段空间不足而保留原文` : ''}` +
+      `${errors ? ` · ${errors} 段翻译失败` : ''} · ${layout.shrunk || 0} 段自动缩小 · 用时 ${spent}s`;
     els.done.hidden = false;
     setStage('完成', 1);
     renderSegments();
@@ -343,20 +349,26 @@ async function translateDocument() {
 /** Compose (or re-compose after edits) and refresh the preview and download. */
 async function buildOutput(settings, base = 0.1) {
   setStage('排版译文…', base);
-  const { bytes } = await compose({
+  const result = await compose({
     srcBytes: state.bytes,
     pages: state.pages,
     mode: settings.mode,
     lib: window.PDFLib,
     fontkit: window.fontkit,
     fontPack: state.fontPack,
-    options: { protectImages: settings.protectImages, faceMode: settings.faceMode },
+    options: {
+      protectImages: settings.protectImages,
+      faceMode: settings.faceMode,
+      layoutMode: settings.layoutMode
+    },
     painter: makePainter,
     onStatus: (msg) => setStage(msg, base),
     onProgress: (done, count) => setStage(`排版第 ${done}/${count} 页…`, base + (1 - base) * (done / count))
   });
 
+  state.composeStats = result.stats;
   if (state.outUrl) URL.revokeObjectURL(state.outUrl);
+  const { bytes } = result;
   const blob = new Blob([bytes], { type: 'application/pdf' });
   state.outUrl = URL.createObjectURL(blob);
   state.lastMode = settings.mode;
@@ -416,9 +428,14 @@ els.pick.addEventListener('click', (e) => { e.stopPropagation(); pickFile(); });
 els.drop.addEventListener('click', pickFile);
 els.drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFile(); } });
 els.clear.addEventListener('click', () => {
-  state.file = null; state.srcDoc = null; state.outDoc = null;
+  if (state.outUrl) URL.revokeObjectURL(state.outUrl);
+  state.file = null; state.bytes = null; state.srcDoc = null; state.outDoc = null;
+  state.pages = []; state.jobs = []; state.composeStats = null; state.outUrl = null;
   els.drop.hidden = false; els.filecard.hidden = true; els.run.disabled = true;
   els.pageLabel.textContent = '未载入'; els.done.hidden = true; els.progress.hidden = true;
+  els.segments.replaceChildren(); els.segCount.textContent = '';
+  els.outPlaceholder.hidden = false;
+  els.canvasOut.width = 1; els.canvasOut.height = 1;
   els.file.value = '';
 });
 for (const type of ['dragenter', 'dragover']) {
@@ -461,7 +478,7 @@ for (const tab of document.querySelectorAll('.tabs button')) {
   });
 }
 
-for (const el of [els.targetLang, els.faceMode, els.concurrency, els.skipRefs, els.keepFurniture, els.protectImages, els.glossary, els.rememberKey]) {
+for (const el of [els.targetLang, els.faceMode, els.layoutMode, els.concurrency, els.skipRefs, els.keepFurniture, els.protectImages, els.glossary, els.rememberKey]) {
   el.addEventListener('change', saveSettings);
 }
 

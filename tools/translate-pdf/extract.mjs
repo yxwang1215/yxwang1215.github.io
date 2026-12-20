@@ -315,8 +315,16 @@ function finishBlock(draft, page) {
   const justified = lines.length >= 3 && flush.length >= Math.ceil((lines.length - 1) * 0.7);
   const centered = lines.length > 1 && lines.every((l) =>
     Math.abs((l.x0 - x0) - (x1 - l.x1)) < Math.max(3, 0.22 * (x1 - x0)) && l.x0 > x0 + 0.5);
+  // `x1` is the end of the longest source line, which is usually the right
+  // column edge for a paragraph but can be much too narrow for a short
+  // caption, heading, or the final line of a block. Keep the source bounds
+  // for patching, and carry the inferred column bounds separately for layout.
+  const columnBounds = page.columnBounds?.[lines[0].column];
+  const boxX0 = columnBounds?.x0 ?? x0;
+  const boxX1 = columnBounds?.x1 ?? x1;
   const block = {
     lines, text, x0, x1, top, bottom, size, leading, column: lines[0].column ?? 0,
+    boxX0, boxX1,
     align: centered ? 'center' : 'left',
     justified: justified && !centered,
     face: SERIF_FONT.test(dominant(lines.map((l) => l.family))) ? 'serif' : 'sans',
@@ -371,8 +379,20 @@ export function extractPage(textContent, page) {
   // the gutter is known; the real pass then uses the gutter itself.
   const gutters = detectGutters(buildLines(runs, [], 1.3), page.width);
   const lines = buildLines(runs, gutters);
-  const blocks = buildBlocks(lines, { ...page, bodySize, maxSize }).map(protectMath);
-  return { number: page.number, width: page.width, height: page.height, bodySize, gutters, blocks };
+  // Estimate the usable horizontal box for each detected column. These
+  // bounds are intentionally separate from a block's measured text bounds so
+  // a short translated line can use the rest of its column without changing
+  // which original pixels get covered.
+  const columnBounds = {};
+  for (const line of lines) {
+    if (line.column < 0) continue;
+    const current = columnBounds[line.column] || { x0: Infinity, x1: -Infinity };
+    current.x0 = Math.min(current.x0, line.x0);
+    current.x1 = Math.max(current.x1, line.x1);
+    columnBounds[line.column] = current;
+  }
+  const blocks = buildBlocks(lines, { ...page, bodySize, maxSize, columnBounds }).map(protectMath);
+  return { number: page.number, width: page.width, height: page.height, bodySize, gutters, columnBounds, blocks };
 }
 
 /** Blocks worth sending to a translator, given the user's switches. */
