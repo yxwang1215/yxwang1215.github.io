@@ -105,8 +105,6 @@ At Xidian, I rank <span class="academic-emphasis"><strong>1st/335</strong></span
   </article>
 </div>
 
-{% include home-hogwarts-3d.html %}
-
 {% include home-works.html %}
 
 {% include home-reports.html %}
