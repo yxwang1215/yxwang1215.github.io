@@ -8,7 +8,7 @@
  * re-inserted as bitmaps cropped from a high-resolution render of the page.
  */
 
-import { fitBlock } from './layout.mjs';
+import { fitBlock } from './layout.mjs?v=20261220-layout2';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
@@ -63,9 +63,10 @@ export async function compose(job) {
     const page = out.addPage(targets[i]);
     const model = pages[i];
     const todo = model.blocks.filter((b) => b.translation && b.translation !== b.source);
-    if (todo.length) {
+    const redactions = model.blocks.filter((b) => b.kind === 'line-number');
+    if (todo.length || redactions.length) {
       const paint = await painter(i);
-      await drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats });
+      await drawPage({ page, model, todo, redactions, paint, fontFor, measureWith, rgb, out, options, stats });
       paint.release?.();
     }
     onProgress?.(i + 1, indices.length);
@@ -75,12 +76,23 @@ export async function compose(job) {
   return { bytes, stats };
 }
 
-async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, out, options, stats }) {
+async function drawPage({ page, model, todo, redactions = [], paint, fontFor, measureWith, rgb, out, options, stats }) {
   const plans = [];
+  for (const block of redactions) {
+    const patches = block.lines.map((line) => {
+      const rect = expand(line, 1.15);
+      const local = paint.sample(rect);
+      return { rect, color: local.bg };
+    });
+    plans.push({ block, patches, redaction: true, fg: [0, 0, 0] });
+  }
   for (const block of todo) {
     stats.blocks++;
     const probe = paint.sample(expand(block, 1.5));
-    if (!probe.uniform && options.protectImages !== false) { stats.skipped++; block.skipped = '疑似压在图片上'; continue; }
+    const risk = paint.graphicRisk?.(block);
+    if (options.protectImages !== false && ((risk && risk.score > 0.28) || !probe.uniform)) {
+      stats.skipped++; block.skipped = '疑似位于图表上，保留原文'; continue;
+    }
     const fg = probe.fg;
     const font = fontFor(block);
     const measure = measureWith(font);
@@ -151,6 +163,7 @@ async function drawPage({ page, model, todo, paint, fontFor, measureWith, rgb, o
   }
 
   for (const plan of plans) {
+    if (plan.redaction) continue;
     const { block, fg } = plan;
     const { fit, font, measure, frags } = plan;
     const color = rgb(clamp01(fg[0] / 255), clamp01(fg[1] / 255), clamp01(fg[2] / 255));

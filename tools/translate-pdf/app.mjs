@@ -6,12 +6,12 @@
  * reports progress, and hands the result to the previews.
  */
 
-import { extractPage, markReferences } from './extract.mjs';
-import { collectJobs, runTranslation, summarize } from './pipeline.mjs';
-import { compose } from './compose.mjs';
-import { createPainter } from './painter.mjs';
-import { FontPack } from './fontpack.mjs';
-import { PROVIDERS, LANGS, probe } from './engines.mjs';
+import { extractPage, markReferences } from './extract.mjs?v=20261220-layout2';
+import { collectJobs, runTranslation, summarize } from './pipeline.mjs?v=20261220-layout2';
+import { compose } from './compose.mjs?v=20261220-layout2';
+import { createPainter } from './painter.mjs?v=20261220-layout2';
+import { FontPack } from './fontpack.mjs?v=20261220-layout2';
+import { PROVIDERS, LANGS, probe } from './engines.mjs?v=20261220-layout2';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
 const RASTER = 3;             // render scale used for colour sampling and formula crops

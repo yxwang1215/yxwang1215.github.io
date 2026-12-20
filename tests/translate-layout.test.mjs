@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fitBlock } from '../tools/translate-pdf/layout.mjs';
-import { extractPage } from '../tools/translate-pdf/extract.mjs';
+import { extractPage, _internals as extractInternals } from '../tools/translate-pdf/extract.mjs';
+import { createPainter } from '../tools/translate-pdf/painter.mjs';
 
 const measure = (text, size) => String(text).length * size * 0.5;
 const baseBlock = (overrides = {}) => ({
@@ -54,4 +55,31 @@ test('short blocks inherit the page column width from extraction', () => {
   const page = extractPage(textContent, { number: 1, width: 330, height: 780 });
   assert.equal(page.blocks.length, 2);
   assert.ok(page.blocks[0].boxX1 >= 285, 'short heading should be allowed to use the column width');
+});
+
+test('sequential line-number rails do not become part of the text column', () => {
+  const lines = Array.from({ length: 12 }, (_, i) => ({
+    text: String(i).padStart(3, '0'), x0: 18, x1: 33, y: 700 - i * 12
+  }));
+  const marked = extractInternals.markLineNumberRail(lines, 600);
+  assert.equal(marked.length, 12);
+  assert.ok(lines.every((line) => line.lineNumber));
+});
+
+test('painter marks colored diagram neighborhoods as unsafe to patch', () => {
+  const width = 120, height = 80;
+  const pixels = new Uint8Array(width * height * 4);
+  pixels.fill(255);
+  for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
+  for (let y = 18; y < 58; y++) for (let x = 42; x < 100; x++) {
+    const o = (y * width + x) * 4;
+    pixels[o] = 58; pixels[o + 1] = 125; pixels[o + 2] = 188;
+  }
+  const painter = createPainter({
+    pixels, width, height, channels: 4,
+    toPixel: (x, y) => [x, height - y],
+    encodePng: async () => new Uint8Array()
+  });
+  const risk = painter.graphicRisk({ x0: 42, x1: 100, top: 62, bottom: 16 });
+  assert.ok(risk.score > 0.28);
 });

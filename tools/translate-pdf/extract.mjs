@@ -205,6 +205,32 @@ function makeLine(runs) {
   };
 }
 
+/**
+ * Many review/manuscript PDFs carry a narrow, sequential line-number rail at
+ * the left margin. It is furniture, not part of the paragraph. If it is
+ * allowed into the column bounds, translated text starts at the rail and
+ * numbers such as 055 become part of the Chinese sentence.
+ */
+function markLineNumberRail(lines, width) {
+  const candidates = lines.filter((line) => {
+    const text = line.text.trim();
+    return line.x0 < width * 0.12 && line.x1 - line.x0 < 32 && /^\d{1,4}$/.test(text);
+  });
+  if (candidates.length < 8) return [];
+  const xs = candidates.map((line) => line.x0);
+  const anchor = median(xs);
+  const ordered = [...candidates].sort((a, b) => b.y - a.y);
+  const values = ordered.map((line) => Number(line.text.trim()));
+  let forward = 0;
+  for (let i = 1; i < values.length; i++) {
+    if (values[i] >= values[i - 1] && values[i] - values[i - 1] <= 8) forward++;
+  }
+  if (forward < Math.max(6, Math.floor(candidates.length * 0.55))) return [];
+  const rail = candidates.filter((line) => Math.abs(line.x0 - anchor) < 7);
+  rail.forEach((line) => { line.lineNumber = true; });
+  return rail;
+}
+
 /** Does `a` overlap `b` horizontally by enough to belong to the same column? */
 function overlapRatio(a, b) {
   const span = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
@@ -269,6 +295,7 @@ function classify(block, page) {
   const { text, lines } = block;
   const letters = (text.match(LETTERS) || []).length;
   const words = (text.match(/[A-Za-z]{3,}/g) || []).length;
+  if (lines.length && lines.every((line) => line.lineNumber)) return 'line-number';
   // A displayed equation is mostly symbols with a couple of roman words in it
   // ("Attention(Q, K, V ) = softmax(...)"). Translating one destroys it, so
   // the test is deliberately eager: wide math runs, stacked glyphs such as
@@ -379,13 +406,14 @@ export function extractPage(textContent, page) {
   // the gutter is known; the real pass then uses the gutter itself.
   const gutters = detectGutters(buildLines(runs, [], 1.3), page.width);
   const lines = buildLines(runs, gutters);
+  markLineNumberRail(lines, page.width);
   // Estimate the usable horizontal box for each detected column. These
   // bounds are intentionally separate from a block's measured text bounds so
   // a short translated line can use the rest of its column without changing
   // which original pixels get covered.
   const columnBounds = {};
   for (const line of lines) {
-    if (line.column < 0) continue;
+    if (line.column < 0 || line.lineNumber) continue;
     const current = columnBounds[line.column] || { x0: Infinity, x1: -Infinity };
     current.x0 = Math.min(current.x0, line.x0);
     current.x1 = Math.max(current.x1, line.x1);
@@ -428,4 +456,4 @@ export function markReferences(pages) {
   return pages;
 }
 
-export const _internals = { buildLines, buildBlocks, runIsMath, makeRun };
+export const _internals = { buildLines, buildBlocks, runIsMath, makeRun, markLineNumberRail };
